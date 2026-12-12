@@ -1,0 +1,158 @@
+// All app data lives in localStorage on this device. Photos live in IndexedDB (see photos.js).
+const KEY = 'tidy-app-v1';
+
+export const CLEAN_TYPES = [
+  { id: 'reset', label: 'Quick reset', color: '#9CC7AE', rank: 1 },
+  { id: 'desk', label: 'Desk', color: '#7C9CC9', rank: 2 },
+  { id: 'bathroom', label: 'Bathroom', color: '#E3A963', rank: 3 },
+  { id: 'deep', label: 'Deep clean', color: '#2F6B57', rank: 4 },
+];
+
+export const FURNITURE_TYPES = {
+  bed: { label: 'Bed', color: '#A9BCD6', w: 140, d: 200, h: 50 },
+  desk: { label: 'Desk', color: '#B99572', w: 120, d: 60, h: 75 },
+  chair: { label: 'Chair', color: '#8E9C94', w: 50, d: 50, h: 45 },
+  dresser: { label: 'Dresser', color: '#B99572', w: 100, d: 50, h: 90 },
+  shelf: { label: 'Shelf', color: '#B99572', w: 80, d: 30, h: 180 },
+  nightstand: { label: 'Nightstand', color: '#B99572', w: 45, d: 40, h: 55 },
+  basket: { label: 'Basket', color: '#D8C7A0', w: 45, d: 45, h: 40 },
+  hook: { label: 'Hook', color: '#8F9A94', w: 40, d: 10, h: 160 },
+  couch: { label: 'Couch', color: '#8FA9C4', w: 200, d: 90, h: 45 },
+  table: { label: 'Table', color: '#B99572', w: 100, d: 60, h: 45 },
+  tv: { label: 'TV stand', color: '#6F7C76', w: 150, d: 40, h: 50 },
+  bin: { label: 'Bin', color: '#7D8C84', w: 35, d: 35, h: 50 },
+  other: { label: 'Other', color: '#B7C4BC', w: 60, d: 60, h: 60 },
+};
+
+let uid = Date.now();
+export const newId = (p = 'id') => p + (uid++).toString(36);
+
+export function dayKey(d = new Date()) {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
+
+function defaults() {
+  const f = (id, roomId, type, name, x, y, extra = {}) => {
+    const t = FURNITURE_TYPES[type];
+    return { id, roomId, type, name, x, y, w: t.w, d: t.d, h: t.h, spots: [], ...extra };
+  };
+  const furniture = [
+    f('bed', 'bedroom', 'bed', 'Bed', 20, 20, { spots: [{ name: 'Under the bed', items: ['Spare sheets'] }] }),
+    f('desk', 'bedroom', 'desk', 'Desk', 260, 20, { spots: [
+      { name: 'Top drawer', items: ['Switch', 'iPad'] },
+      { name: 'Second drawer', items: ['Cables', 'Chargers'] },
+      { name: 'Desk tray', items: ['Papers to keep'] },
+      { name: 'Side hook', items: ['Headphones'] },
+    ] }),
+    f('dchair', 'bedroom', 'chair', 'Desk chair', 295, 95, { spots: [{ name: 'Keep clear', items: [] }] }),
+    f('cchair', 'bedroom', 'chair', 'Clothes chair', 190, 160, { spots: [{ name: 'Keep clear', items: [] }] }),
+    f('dresser', 'bedroom', 'dresser', 'Dresser', 20, 260, { spots: [
+      { name: 'Top drawers', items: ['Socks', 'Underwear'] }, { name: 'Bottom drawers', items: ['Clean clothes'] },
+    ] }),
+    f('hamper', 'bedroom', 'basket', 'Hamper', 250, 260, { spots: [{ name: 'Hamper', items: ['Dirty clothes'] }] }),
+    f('hook', 'bedroom', 'hook', 'Door hook', 330, 300, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
+    f('couch', 'living', 'couch', 'Couch', 20, 190, { spots: [{ name: 'Arm', items: ['Blanket'] }] }),
+    f('ctable', 'living', 'table', 'Coffee table', 60, 100),
+    f('tv', 'living', 'tv', 'TV stand', 20, 10, { spots: [{ name: 'Left basket', items: ['Game controllers', 'Remotes'] }] }),
+    f('entry', 'living', 'table', 'Entry table', 280, 280, { w: 90, d: 40, h: 80, spots: [
+      { name: 'Mail tray', items: ['Mail'] }, { name: 'Bowl', items: ['Keys', 'Wallet'] },
+    ] }),
+    f('drop', 'living', 'basket', 'Drop basket', 300, 200, { spots: [{ name: 'Drop basket', items: ['Things without a home yet'] }] }),
+  ];
+  return {
+    v: 1,
+    goal: 'A place I feel calm and comfortable',
+    rooms: [
+      { id: 'bedroom', name: 'Bedroom', w: 380, d: 340 },
+      { id: 'living', name: 'Living room', w: 400, d: 340 },
+    ],
+    furniture,
+    resetSpots: [
+      { id: 'r1', title: 'Clothes chair', steps: 'Dirty clothes go in the hamper. Wear-again clothes go on the door hook.' },
+      { id: 'r2', title: 'Desk chair tech', steps: 'Switch and iPad go in the top desk drawer. Laptop goes in your backpack.' },
+      { id: 'r3', title: 'Desk', steps: 'Trash in the bin, cups to the kitchen, papers to keep go in the desk tray.' },
+    ],
+    log: {},          // { 'YYYY-MM-DD': ['reset', 'desk', ...] }
+    checks: { day: null, done: {} },
+    messy: {},        // { furnitureId: true }
+    rewards: [
+      { id: 'w1', days: 7, name: 'Calm badge' },
+      { id: 'w2', days: 14, name: 'Reward from Stanley' },
+      { id: 'w3', days: 30, name: 'Bigger reward from Stanley' },
+    ],
+    dropDay: 0,       // 0 = Sunday
+    photos: [],       // [{ id, spot, date }] — image data is in IndexedDB
+    seenRewards: [],
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...defaults(), ...JSON.parse(raw) };
+  } catch (e) { console.warn('Could not read saved data', e); }
+  return defaults();
+}
+
+export const state = load();
+const listeners = new Set();
+export const subscribe = (fn) => listeners.add(fn);
+
+export function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+export function update(fn) {
+  fn(state);
+  save();
+  listeners.forEach((l) => l());
+}
+export function replaceAll(data) {
+  Object.keys(state).forEach((k) => delete state[k]);
+  Object.assign(state, defaults(), data);
+  save();
+  listeners.forEach((l) => l());
+}
+
+// ----- derived values -----
+export function todayChecks() {
+  const today = dayKey();
+  if (state.checks.day !== today) return {};
+  return state.checks.done;
+}
+
+export function streak(from = new Date()) {
+  const d = new Date(from);
+  if (!(state.log[dayKey(d)] || []).length) d.setDate(d.getDate() - 1); // today not done yet: count from yesterday
+  let n = 0;
+  while ((state.log[dayKey(d)] || []).length) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+export function topType(day) {
+  const list = state.log[day] || [];
+  let best = null;
+  for (const id of list) {
+    const t = CLEAN_TYPES.find((c) => c.id === id);
+    if (t && (!best || t.rank > best.rank)) best = t;
+  }
+  return best;
+}
+
+export function toggleLog(type, day = dayKey()) {
+  update((s) => {
+    const list = s.log[day] ? [...s.log[day]] : [];
+    const i = list.indexOf(type);
+    if (i >= 0) list.splice(i, 1); else list.push(type);
+    if (list.length) s.log[day] = list; else delete s.log[day];
+  });
+}
+
+export function allItems() {
+  const out = [];
+  for (const f of state.furniture) {
+    const room = state.rooms.find((r) => r.id === f.roomId);
+    for (const sp of f.spots) for (const item of sp.items) out.push({ item, spot: sp.name, furniture: f, room });
+  }
+  return out;
+}
