@@ -6,7 +6,7 @@ import { OPTIONS, has, pick } from '../rewards.js';
 export const choices = (key) => `<div role="group" aria-label="${OPTIONS[key].label}"><h3>${OPTIONS[key].label}</h3><div class="chips">${OPTIONS[key].list.map(([v, label, color]) =>
   `<button class="chip ${pick(key) === v ? 'on' : ''}" data-act="look" data-key="${key}" data-value="${v}" aria-pressed="${pick(key) === v}">${color ? `<i style="background:${color}"></i>` : ''}${label}</button>`).join('')}</div></div>`;
 
-const ROOM_KEYS = ['pet', 'wall', 'rug', 'lights', 'night'];
+const ROOM_KEYS = ['pet', 'wall', 'rug', 'lights', 'night', 'view'];
 export function decorateCard(keep) {
   const keys = ROOM_KEYS.filter((k) => has(OPTIONS[k].reward));
   if (!keys.length) return '';

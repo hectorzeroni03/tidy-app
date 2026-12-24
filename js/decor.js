@@ -1,5 +1,5 @@
 // 3D models for the things a streak unlocks, and where they fit in a room. Models are in metres, like furniture-models.js.
-import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, SphereGeometry, BoxGeometry, InstancedMesh, Matrix4, CanvasTexture, SRGBColorSpace } from '../vendor/three-bundle.js';
+import { Group, Mesh, MeshBasicMaterial, SphereGeometry, BoxGeometry, CanvasTexture, SRGBColorSpace } from '../vendor/three-bundle.js';
 import { kit } from './furniture-models.js';
 import { overlaps, isDoor } from './layout.js';
 
@@ -140,30 +140,54 @@ export function floorLamp() {
   return k.g;
 }
 
-// Rooftops and lit windows below and around the room, as if it sat high above a city.
-export function city(W, D) {
-  const g = new Group(), c = document.createElement('canvas'), x = c.getContext('2d');
-  c.width = 64; c.height = 256;
-  x.fillStyle = '#1B2440'; x.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 20; j++) {
-    const r = (i * 7 + j * 13 + i * j * 5) % 11;
-    x.fillStyle = r < 5 ? ['#FFD98A', '#FFC46B', '#FFF0C2', '#9CC4E8', '#FFB47A'][r] : '#263154';
-    x.fillRect(6 + i * 14, 6 + j * 12.5, 8, 7);
+// The view from the window, painted once: 'city' is a skyline with lit windows, 'moon' is trees under a full moon.
+function nightView(kind) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), W = c.width = 640, H = c.height = 480;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sky = x.createLinearGradient(0, 0, 0, H);
+  (kind === 'city' ? [[0, '#0B1230'], [0.55, '#27305C'], [1, '#6B4F6E']] : [[0, '#0A1430'], [0.6, '#1E3A5F'], [1, '#3B5F7C']]).forEach(([a, b]) => sky.addColorStop(a, b));
+  x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < (kind === 'city' ? 25 : 90); i++) { x.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.6})`; x.beginPath(); x.arc(rnd() * W, rnd() * H * 0.55, 0.7 + rnd() * 1.1, 0, 7); x.fill(); }
+  if (kind === 'city') {
+    // Three rows of buildings: the far ones are paler and hazier.
+    [['#3A3F6B', 0.42, 34, 0.35, 5], ['#232A50', 0.56, 52, 0.75, 7], ['#121831', 0.74, 80, 1, 10]].forEach(([wall, top, wide, glow, pane]) => {
+      for (let bx = -20; bx < W;) {
+        const w = wide * (0.7 + rnd() * 0.8), y = H * (top + (rnd() - 0.6) * 0.24);
+        x.fillStyle = wall; x.fillRect(bx, y, w, H - y);
+        if (rnd() < 0.2) x.fillRect(bx + w / 2 - 1, y - 22, 2, 22);
+        for (let wy = y + pane; wy < H; wy += pane * 1.8) for (let wx = bx + pane * 0.7; wx < bx + w - pane; wx += pane * 1.5) {
+          if (rnd() < 0.36) { x.globalAlpha = glow * (0.45 + rnd() * 0.55); x.fillStyle = ['#FFD58A', '#FFC06A', '#FFE9BD', '#BFD8F2'][Math.floor(rnd() * 3.4)]; x.fillRect(wx, wy, pane * 0.7, pane * 0.95); x.globalAlpha = 1; }
+        }
+        bx += w + rnd() * 5;
+      }
+    });
+  } else {
+    const mx = W * 0.68, my = H * 0.27, halo = x.createRadialGradient(mx, my, 20, mx, my, 170);
+    halo.addColorStop(0, 'rgba(255,246,214,.55)'); halo.addColorStop(1, 'rgba(255,246,214,0)');
+    x.fillStyle = halo; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#FFF6DC'; x.beginPath(); x.arc(mx, my, 38, 0, 7); x.fill();
+    x.fillStyle = 'rgba(214,200,164,.5)'; for (const [a, b, r] of [[-12, -8, 9], [10, 6, 7], [-4, 16, 5]]) { x.beginPath(); x.arc(mx + a, my + b, r, 0, 7); x.fill(); }
+    [['#274560', 0.62], ['#1A3148', 0.7], ['#0E1D2E', 0.8]].forEach(([tone, base], row) => {
+      x.fillStyle = tone; x.fillRect(0, H * (base + 0.08), W, H);
+      for (let tx = -20; tx < W + 20; tx += 20 + row * 12 + rnd() * 16) {
+        const h = 60 + row * 34 + rnd() * 50, w = h * 0.36, y = H * (base + 0.12);
+        for (let k = 0; k < 4; k++) { const ty = y - h + h * k * 0.2, half = w * (0.3 + k * 0.23) / 1.1; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx - half, ty + h * 0.36); x.lineTo(tx + half, ty + h * 0.36); x.fill(); }
+      }
+    });
   }
-  const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace;
-  const side = new MeshBasicMaterial({ map }), roof = new MeshBasicMaterial({ color: '#2A3558' });
-  const spots = [], gap = 1.25;
-  for (let i = -13; i <= 13; i++) for (let j = -13; j <= 13; j++) {
-    const px = W / 2 + i * gap, pz = D / 2 + j * gap, near = Math.max(Math.abs(px - W / 2) - W / 2, Math.abs(pz - D / 2) - D / 2);
-    if (near > 0.75) spots.push([px, pz, near, Math.abs(Math.sin(i * 12.9 + j * 78.2) * 437) % 1]);
-  }
-  const towers = new InstancedMesh(new BoxGeometry(1, 1, 1), [side, side, roof, roof, side, side], spots.length), m = new Matrix4();
-  spots.forEach(([px, pz, , r], i) => {
-    const w = 0.6 + r * 0.32, top = -0.45 - ((r * 7) % 1) * 1.7;
-    m.makeScale(w, 4, 0.62 + ((r * 3) % 1) * 0.3); m.setPosition(px, top - 2, pz); towers.setMatrixAt(i, m);
-  });
-  g.add(towers);
-  const slab = new Mesh(new BoxGeometry(W + 0.12, 0.3, D + 0.12), new MeshStandardMaterial({ color: '#59627A' }));
-  slab.position.set(W / 2, -0.16, D / 2); g.add(slab);
+  return c;
+}
+const views = {}; // painted when first needed
+// A framed window with curtains, w by h metres, facing +z, its bottom edge at y = 0.
+export function nightWindow(w, h, kind) {
+  const map = new CanvasTexture(views[kind] ||= nightView(kind)); map.colorSpace = SRGBColorSpace; map.anisotropy = 4;
+  const k = kit(null), g = k.g, view = new Mesh(new BoxGeometry(w, h, 0.01), new MeshBasicMaterial({ map }));
+  view.position.set(0, h / 2, 0.005); g.add(view);
+  const bar = (bw, bh, bx, by, t = 0.05) => k.box('#F4F1EA', bw, bh, t, bx, by, 0.02, 0.006);
+  bar(w + 0.12, 0.06, 0, -0.06); bar(w + 0.12, 0.06, 0, h); for (const s of [-1, 1]) bar(0.06, h + 0.06, s * (w / 2 + 0.03), -0.03);
+  bar(0.03, h, 0, 0, 0.03); bar(w, 0.03, 0, h * 0.5, 0.03);
+  k.box('#F4F1EA', w + 0.24, 0.035, 0.14, 0, -0.085, 0.06, 0.01);                        // sill
+  k.box('#39423E', w + 0.62, 0.022, 0.022, 0, h + 0.13, 0.08, 0.008);                    // curtain rail
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.box(i % 2 ? '#C9BBA3' : '#D8CCB6', 0.075, h + 0.36, 0.045, s * (w / 2 + 0.05 + i * 0.065), -0.23, 0.075 + (i % 2) * 0.015, 0.02);
   return g;
 }

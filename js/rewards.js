@@ -7,7 +7,7 @@ export const REWARDS = [
   { id: 'calm', days: 7, icon: '🏅', name: 'Calm badge and heatmap colors', text: 'Pick new colors for your squares.' },
   { id: 'pet', days: 14, icon: '🐾', name: 'A pet', text: 'It moves into your room and naps when the room is tidy.' },
   { id: 'styles', days: 21, icon: '🎨', name: 'Room styles', text: 'Wall colors, rugs and string lights.' },
-  { id: 'night', days: 30, icon: '🌃', name: 'Night mode', text: 'Glowing lamps and a city view.' },
+  { id: 'night', days: 30, icon: '🌃', name: 'Night mode', text: 'Glowing lamps and a window with a view.' },
   { id: 'mystery', days: 45, icon: '🦆', name: 'A robot vacuum with a captain', text: 'It cleans your floor all day, with a duck in charge.', secret: true },
   { id: 'trophies', days: 60, icon: '🏆', name: 'Gold trophy shelf', text: 'It shows every badge you have earned.' },
 ];
@@ -29,6 +29,7 @@ export const OPTIONS = {
   rug: { reward: 'styles', label: 'Rug', list: [['round', 'Round', '#D98E73'], ['stripes', 'Stripes', '#6E93B8'], ['forest', 'Green', '#55776A'], ['none', 'No rug']] },
   lights: { reward: 'styles', label: 'String lights', list: [['on', 'On'], ['off', 'Off']] },
   night: { reward: 'night', label: 'Night mode', list: [['evening', 'After 7 PM'], ['on', 'Always'], ['off', 'Off']] },
+  view: { reward: 'night', label: 'Night window', list: [['city', 'City lights'], ['moon', 'Moon and trees']] },
 };
 export const pick = (key) => (OPTIONS[key].list.find(([v]) => v === state.look[key]) || OPTIONS[key].list[0])[0];
 const colorOf = (key) => OPTIONS[key].list.find(([v]) => v === pick(key))[2];
@@ -44,7 +45,7 @@ export function decor() {
     wall: styles ? colorOf('wall') : null,
     rug: styles && pick('rug') !== 'none' ? { kind: pick('rug'), color: colorOf('rug') } : null,
     lights: styles && pick('lights') === 'on',
-    night: has('night') && (pick('night') === 'on' || (pick('night') === 'evening' && isEvening())),
+    night: has('night') && (pick('night') === 'on' || (pick('night') === 'evening' && isEvening())) ? pick('view') : null, // what the window shows
     vacuum: has('mystery'),
     trophies: has('trophies') ? REWARDS.filter((r) => has(r.id)).length : 0,
   };

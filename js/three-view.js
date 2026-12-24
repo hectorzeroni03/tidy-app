@@ -5,7 +5,7 @@ import { FURNITURE_TYPES } from './store.js';
 import { facing } from './facing.js';
 import { model } from './furniture-models.js';
 import { overlaps, isDoor } from './layout.js';
-import { blockers, findSpot, plant, pet, vacuum, trophyShelf, rug, stringLights, floorLamp, city } from './decor.js';
+import { blockers, findSpot, plant, pet, vacuum, trophyShelf, rug, stringLights, floorLamp, nightWindow } from './decor.js';
 
 const CM = 0.01; // 1 unit = 1 m
 let hemi, sun, movers = [], vacuumAt = null;
@@ -117,7 +117,22 @@ function decorate(room, furniture, messy, deco, W, D) {
   if (deco.night) {
     const spot = findSpot(room, taken, 30, 30, back);
     if (spot) { const g = put(floorLamp(), spot); warm(g.position.x, 1.3, g.position.z, 3.2, 7); } else warm(W / 2, 1.8, D / 2, 3.2, 7);
-    group.add(city(W, D));
+    // On the far or the left wall, where the least furniture stands in front of it.
+    const w = Math.min(1.5, Math.max(W, D) * 0.4), h = 1.1, best = [];
+    for (const side of ['far', 'left']) {
+      const len = side === 'far' ? room.w : room.d, half = w * 50 + 35;
+      for (let at = half; at <= len - half; at += 10) {
+        const zone = side === 'far' ? { x: at - half, y: 0, w: half * 2, d: 25 } : { x: 0, y: at - half, w: 25, d: half * 2 };
+        best.push({ side, at, cost: furniture.reduce((n, f) => n + (f.h > 90 && overlaps(zone, f) ? f.h : 0), 0) + Math.abs(at - len / 2) * 0.1 + (side === 'left' ? 5 : 0) });
+      }
+    }
+    best.sort((a, b) => a.cost - b.cost);
+    if (best[0]) {
+      const { side, at } = best[0], g = nightWindow(w, h, deco.night), far = side === 'far';
+      g.position.set(far ? at * CM : 0.01, 0.95, far ? 0.01 : at * CM); g.rotation.y = far ? 0 : Math.PI / 2;
+      group.add(g); faders.push({ hide: g, x: far ? W / 2 : 0, z: far ? 0 : D / 2, out: far ? [0, -1] : [-1, 0] });
+      const moon = new PointLight('#8FB0FF', 1.6, 5, 1.5); moon.position.set(g.position.x + (far ? 0 : 0.5), 1.5, g.position.z + (far ? 0.5 : 0)); group.add(moon);
+    }
   }
   if (deco.vacuum) roam(room, taken);
 }
@@ -167,26 +182,26 @@ function roam(room, taken) {
 }
 
 function build(room, furniture, sel, messy, found, deco) {
-  if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.isInstancedMesh && o.dispose(); for (const m of [o.material || []].flat()) { m.map?.dispose(); m.dispose(); } }); }
+  if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material || []].flat()) { m.map?.dispose(); m.dispose(); } }); }
   group = new Group(); pickables.length = 0; faders.length = 0; movers = [];
-  scene.background.set(deco.night ? '#111830' : '#E9EEE8');
+  scene.background.set(deco.night ? '#151A24' : '#E9EEE8');
   hemi.intensity = deco.night ? 0.8 : 1.6; hemi.color.set(deco.night ? '#8FA3D9' : '#ffffff');
   sun.intensity = deco.night ? 0.25 : 1.6; sun.color.set(deco.night ? '#9DB4F0' : '#ffffff');
   const W = room.w * CM, D = room.d * CM;
   const floor = new Mesh(new PlaneGeometry(W, D), new MeshStandardMaterial({ color: '#E2D5BE', roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); floor.receiveShadow = true;
   group.add(floor);
-  const wallH = 1.1;
+  const wallH = deco.night ? 2.3 : 1.1;
   // Walls in plan order: top, right, bottom, left. `out` points away from the room.
   const walls = [[W, W / 2, 0, 0, [0, -1]], [D, W, D / 2, Math.PI / 2, [1, 0]], [W, W / 2, D, 0, [0, 1]], [D, 0, D / 2, Math.PI / 2, [-1, 0]]];
   for (const [len, x, z, turn, out] of walls) {
     const wall = new Mesh(new PlaneGeometry(len, wallH), new MeshStandardMaterial({ color: deco.wall || '#F3EFE7', side: DoubleSide, transparent: true }));
     wall.rotation.y = turn; wall.position.set(x, wallH / 2, z);
     group.add(wall);
-    faders.push({ meshes: [wall], x, z, out, solid: 0.85, faded: 0.08 });
+    faders.push({ meshes: [wall], x, z, out, solid: deco.night ? 1 : 0.85, faded: 0.05 });
     if (deco.lights) {
       const string = stringLights(len, deco.night);
-      string.rotation.y = turn; string.position.set(x - out[0] * 0.03, 0, z - out[1] * 0.03);
+      string.rotation.y = turn; string.position.set(x - out[0] * 0.03, wallH - 1.1, z - out[1] * 0.03);
       group.add(string); faders.push({ hide: string, x, z, out });
     }
   }
