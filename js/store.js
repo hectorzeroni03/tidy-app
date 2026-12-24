@@ -55,11 +55,11 @@ function defaults() {
     ] }),
     f('dchair', 'bedroom', 'chair', 'Desk chair', 295, 95, { spots: [{ name: 'Keep clear', items: [] }] }),
     f('cchair', 'bedroom', 'chair', 'Clothes chair', 190, 160, { spots: [{ name: 'Keep clear', items: [] }] }),
-    f('dresser', 'bedroom', 'dresser', 'Dresser', 20, 260, { spots: [
+    f('dresser', 'bedroom', 'dresser', 'Dresser', 0, 225, { w: 50, d: 100, spots: [
       { name: 'Top drawers', items: ['Socks', 'Underwear'] }, { name: 'Bottom drawers', items: ['Clean clothes'] },
     ] }),
     f('hamper', 'bedroom', 'basket', 'Hamper', 250, 260, { spots: [{ name: 'Hamper', items: ['Dirty clothes'] }] }),
-    f('hook', 'bedroom', 'hook', 'Door hook', 330, 300, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
+    f('hook', 'bedroom', 'hook', 'Door hook', 190, 0, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
     f('couch', 'living', 'couch', 'Couch', 20, 190, { spots: [{ name: 'Arm', items: ['Blanket'] }] }),
     f('ctable', 'living', 'table', 'Coffee table', 60, 100),
     f('tv', 'living', 'tv', 'TV stand', 20, 10, { spots: [{ name: 'Left basket', items: ['Game controllers', 'Remotes'] }] }),

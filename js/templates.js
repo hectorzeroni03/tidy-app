@@ -17,9 +17,9 @@ export const ROOM_TEMPLATES = {
     { type: 'nightstand', name: 'Nightstand', x: 5, y: 0, spots: [spot('Drawer', 'Phone charger')] },
     { type: 'desk', name: 'Desk', x: 250, y: 0, spots: [spot('Top drawer', 'Chargers', 'Cables'), spot('Desk tray', 'Papers to keep')] },
     { type: 'chair', name: 'Desk chair', x: 285, y: 70, spots: [spot('Keep clear')] },
-    { type: 'dresser', name: 'Dresser', x: 0, y: 285, spots: [spot('Top drawers', 'Socks', 'Underwear'), spot('Bottom drawers', 'Clean clothes')] },
+    { type: 'dresser', name: 'Dresser', x: 0, y: 180, w: 50, d: 100, spots: [spot('Top drawers', 'Socks', 'Underwear'), spot('Bottom drawers', 'Clean clothes')] },
     { type: 'basket', name: 'Hamper', x: 130, y: 290, spots: [spot('Hamper', 'Dirty clothes')] },
-    { type: 'hook', name: 'Door hook', x: 0, y: 215, w: 10, d: 40, spots: [spot('Hook', 'Wear-again clothes', 'Bag')] },
+    { type: 'hook', name: 'Door hook', x: 0, y: 290, w: 10, d: 40, spots: [spot('Hook', 'Wear-again clothes', 'Bag')] },
   ] },
   kitchen: { label: 'Kitchen', w: 320, d: 280, furniture: [
     { type: 'fridge', name: 'Fridge', x: 0, y: 0, spots: [spot('Shelves', 'Leftovers'), spot('Door', 'Drinks', 'Sauces')] },
@@ -34,9 +34,9 @@ export const ROOM_TEMPLATES = {
   bathroom: { label: 'Bathroom', w: 240, d: 220, furniture: [
     { type: 'tub', name: 'Shower', x: 0, y: 0, spots: [spot('Caddy', 'Shampoo', 'Body wash')] },
     { type: 'toilet', name: 'Toilet', x: 190, y: 0, spots: [spot('Next to it', 'Toilet paper')] },
-    { type: 'vanity', name: 'Bathroom sink', x: 0, y: 165, spots: [spot('Cup', 'Toothbrush', 'Toothpaste'), spot('Mirror cabinet', 'Skincare', 'Medicine'), spot('Under the sink', 'Cleaning spray')] },
+    { type: 'vanity', name: 'Bathroom sink', x: 0, y: 135, w: 50, d: 80, spots: [spot('Cup', 'Toothbrush', 'Toothpaste'), spot('Mirror cabinet', 'Skincare', 'Medicine'), spot('Under the sink', 'Cleaning spray')] },
     { type: 'basket', name: 'Hamper', x: 95, y: 170, spots: [spot('Hamper', 'Dirty clothes', 'Used towels')] },
-    { type: 'hook', name: 'Towel hook', x: 0, y: 100, w: 10, d: 40, spots: [spot('Hook', 'Towel')] },
+    { type: 'hook', name: 'Towel hook', x: 0, y: 85, w: 10, d: 40, spots: [spot('Hook', 'Towel')] },
     { type: 'bin', name: 'Bin', x: 200, y: 80, w: 25, d: 25, h: 30, spots: [spot('Bin', 'Trash')] },
   ] },
 };

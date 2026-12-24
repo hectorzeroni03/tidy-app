@@ -1,7 +1,9 @@
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Mesh, BoxGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshBasicMaterial, Group, Raycaster, Vector2, CanvasTexture, Sprite, SpriteMaterial, EdgesGeometry,
-  LineSegments, LineBasicMaterial, DoubleSide, SRGBColorSpace, OrbitControls } from '../vendor/three-bundle.js';
+  LineSegments, LineBasicMaterial, DoubleSide, SRGBColorSpace, OrbitControls, Box3, Vector3 } from '../vendor/three-bundle.js';
 import { FURNITURE_TYPES } from './store.js';
+import { facing } from './facing.js';
+import { model } from './furniture-models.js';
 
 const CM = 0.01; // 1 unit = 1 m
 let renderer, scene, camera, controls, group, host, onPick, raf, lastRoomId;
@@ -77,19 +79,24 @@ function build(room, furniture, sel, messy) {
   const left = new Mesh(new PlaneGeometry(D, wallH), wallMat); left.rotation.y = Math.PI / 2; left.position.set(0, wallH / 2, D / 2); group.add(left);
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
-    const color = f.id === sel ? '#E3A963' : t.color;
     const w = f.w * CM, d = f.d * CM;
     const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
-    const tall = f.type === 'hook' ? Math.min(h, 0.12) : h; // hooks hang on the wall instead of standing on the floor
-    const mesh = new Mesh(new BoxGeometry(w, tall, d), new MeshStandardMaterial({ color, roughness: 0.7 }));
-    mesh.position.set(f.x * CM + w / 2, h - tall / 2, f.y * CM + d / 2);
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.id = f.id;
-    group.add(mesh); pickables.push(mesh);
-    const edges = new LineSegments(new EdgesGeometry(mesh.geometry), new LineBasicMaterial({
-      color: messy[f.id] ? '#C2410C' : '#55625B', transparent: !messy[f.id], opacity: messy[f.id] ? 1 : 0.35 }));
-    edges.position.copy(mesh.position); group.add(edges);
+    const dir = facing(f, room, furniture), sideways = dir % 2 === 1;
+    const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, f.id === sel ? '#F0A030' : null);
+    piece.rotation.y = -dir * Math.PI / 2;
+    piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
+    group.add(piece);
+    const box = new Box3().setFromObject(piece), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3());
+    // An invisible box around the piece makes thin parts, like table legs, easy to tap.
+    const hit = new Mesh(new BoxGeometry(size.x, size.y, size.z), new MeshBasicMaterial({ visible: false }));
+    hit.position.copy(mid); hit.userData.id = f.id;
+    group.add(hit); pickables.push(hit);
+    if (messy[f.id]) {
+      const edges = new LineSegments(new EdgesGeometry(hit.geometry), new LineBasicMaterial({ color: '#C2410C' }));
+      edges.position.copy(mid); group.add(edges);
+    }
     const tag = label((messy[f.id] ? '● ' : '') + f.name);
-    tag.position.set(mesh.position.x, h + 0.14, mesh.position.z);
+    tag.position.set(mid.x, box.max.y + 0.12, mid.z);
     group.add(tag);
   }
   scene.add(group);

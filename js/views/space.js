@@ -1,6 +1,7 @@
 import { state, update, newId, FURNITURE_TYPES } from '../store.js';
 import { esc } from '../util.js';
 import { ROOM_TEMPLATES, fromTemplate } from '../templates.js';
+import { turn } from '../facing.js';
 import { makeLink } from '../share.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
 import { setUi, ui as UI, render as rerender } from '../app.js';
@@ -219,7 +220,7 @@ export const actions = {
   delItem(el) { withSel((f) => { f.spots[+el.dataset.i].items.splice(+el.dataset.j, 1); }); },
   dim(el) { withSel((f) => { f[el.dataset.k] = Math.max(5, +el.value || f[el.dataset.k]); }); },
   type(el) { withSel((f) => { f.type = el.value; }); },
-  rotate() { withSel((f) => { [f.w, f.d] = [f.d, f.w]; }); },
+  rotate() { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id)); }); },
   delete() {
     const f = state.furniture.find((x) => x.id === UI.sel);
     if (!f || !confirm(`Delete ${f.name}?`)) return;
