@@ -1,6 +1,6 @@
 // Moving, turning and resizing helpers for rooms and furniture. All sizes are in cm.
 // A piece keeps its unturned rectangle (x, y, w, d). `dir` is its quarter turn (see facing.js),
-// and `diag` adds another 45 degrees around the middle of that rectangle.
+// and `diag` adds another 45 degrees around the middle of that rectangle. `up` is how far it hangs above the floor.
 import { FURNITURE_TYPES } from './store.js';
 import { facing } from './facing.js';
 
@@ -24,16 +24,23 @@ export function keepInside(f, room) {
   const b = bounds(f);
   moveTo(f, clamp(b.x, 0, room.w - b.w), clamp(b.y, 0, room.d - b.d));
 }
-// Two pieces overlap unless some direction along one of their sides separates them.
+// Something without a height, like a patch of floor to keep free, counts as 140 cm tall.
+const apart = (a, b) => (a.up || 0) >= (b.up || 0) + (b.h ?? 140) || (b.up || 0) >= (a.up || 0) + (a.h ?? 140);
+// Two pieces overlap unless one is above the other or some direction along one of their sides separates them.
 const spanAlong = (f, deg) => { // [middle, half length] of the piece seen along a direction
   const a = deg * Math.PI / 180, own = f.diag ? Math.PI / 4 : 0;
   return [(f.x + f.w / 2) * Math.cos(a) + (f.y + f.d / 2) * Math.sin(a),
     (Math.abs(Math.cos(a - own)) * f.w + Math.abs(Math.sin(a - own)) * f.d) / 2];
 };
-export const overlaps = (a, b) => (a.diag || b.diag ? [0, 45, 90, 135] : [0, 90]).every((deg) => {
-  const [ma, ha] = spanAlong(a, deg), [mb, hb] = spanAlong(b, deg);
-  return Math.abs(ma - mb) < ha + hb - 0.5;
-});
+export const overlaps = (a, b) => !apart(a, b) && sameSpot(a, b);
+// The same as seen from above, whatever their heights.
+export function sameSpot(a, b) {
+  if (!a.diag && !b.diag) return Math.abs(a.x + a.w / 2 - b.x - b.w / 2) < (a.w + b.w) / 2 - 0.5 && Math.abs(a.y + a.d / 2 - b.y - b.d / 2) < (a.d + b.d) / 2 - 0.5;
+  return [0, 45, 90, 135].every((deg) => {
+    const [ma, ha] = spanAlong(a, deg), [mb, hb] = spanAlong(b, deg);
+    return Math.abs(ma - mb) < ha + hb - 0.5;
+  });
+}
 
 // Moves a piece to the closest open floor. Leaves it alone if it is already clear or nothing is free.
 export function settle(f, others, room) {
@@ -46,6 +53,31 @@ export function settle(f, others, room) {
     if ((!best || far < best.far) && clear(x, y)) best = { x, y, far };
   }
   if (best) moveTo(f, best.x, best.y);
+}
+
+// ----- levels: a piece on the floor, or raised above it -----
+const MAX_UP = 240;
+const under = (f, others) => others.filter((o) => o !== f && !isDoor(o) && sameSpot(f, o));
+export const sharesSpot = under;
+// Lifts a raised piece until it is clear of what is in the same spot. If that gets too high, it moves aside instead.
+export function lift(f, others, room) {
+  if (!f.up) return;
+  for (let hit; (hit = under(f, others).find((o) => overlaps(f, o)));) {
+    const next = (hit.up || 0) + hit.h + 5;
+    if (next > MAX_UP) { settle(f, others, room); return; }
+    f.up = next;
+  }
+}
+export function raise(f, others, room) {
+  if (['shelf', 'cabinet'].includes(f.type) && f.h > 60) { f.low = f.h; f.h = 40; } // a tall one becomes a hanging one
+  const below = under(f, others).filter((o) => !o.up);
+  f.up = below.length ? Math.min(MAX_UP, Math.max(...below.map((o) => o.h)) + 5) : FURNITURE_TYPES[f.type]?.up || 140;
+  lift(f, others, room);
+}
+export function lower(f, others, room) {
+  delete f.up;
+  if (f.low) { f.h = f.low; delete f.low; }
+  settle(f, others, room);
 }
 
 // Doors always sit on a wall, so put this one on the wall it is closest to.
@@ -115,13 +147,45 @@ export function changeRoom(room, furniture, change) {
     placed.push(f);
   }
 }
+// Whether the furniture still fits when the room gets this size, without pieces ending up inside each other.
+function fits(room, furniture, w, d) {
+  const items = furniture.filter((f) => !isDoor(f)), floor = items.filter((f) => !f.up);
+  if (furniture.some((f) => { const b = bounds(f); return isDoor(f) ? Math.max(f.w, f.d) > Math.max(w, d) : b.w > w + 0.5 || b.d > d + 0.5; })) return false;
+  const pairs = (list) => list.flatMap((a, i) => list.slice(i + 1).map((b, j) => (overlaps(a, b) ? `${i},${i + 1 + j}` : null))).filter(Boolean);
+  const already = new Set(pairs(items));
+  if (!already.size && floor.reduce((sum, f) => sum + f.w * f.d, 0) > w * d) return false;
+  const copy = furniture.map((f) => ({ ...f }));
+  changeRoom({ ...room }, copy, (r) => { r.w = w; r.d = d; });
+  return pairs(copy.filter((f) => !isDoor(f))).every((p) => already.has(p));
+}
+// The closest size to the one asked for that still holds the furniture. A room can always get bigger.
+export function fitRoom(room, furniture, w, d) {
+  const search = (from, to, ok) => { // smallest size that works between `to` and the current one, to 5 cm
+    if (to >= from || ok(to)) return to;
+    let bad = to, good = from;
+    while (good - bad > 5) { const mid = Math.round((good + bad) / 2); if (ok(mid)) good = mid; else bad = mid; }
+    return good;
+  };
+  const nw = search(room.w, w, (v) => fits(room, furniture, v, Math.max(d, room.d)));
+  return [nw, search(room.d, d, (v) => fits(room, furniture, nw, v))];
+}
+// Makes the room big enough for its biggest piece.
+export function growRoom(room, furniture) {
+  const boxes = furniture.filter((f) => !isDoor(f)).map(bounds);
+  room.w = Math.max(room.w, ...boxes.map((b) => Math.ceil(b.w))); room.d = Math.max(room.d, ...boxes.map((b) => Math.ceil(b.d)));
+  for (const f of furniture) if (isDoor(f)) snapDoor(f, room); else keepInside(f, room);
+}
 export function resizeRoom(room, furniture, id) {
+  const [w, d] = room.base || [room.w, room.d], k = scaleOf(id), want = [Math.round(w * k), Math.round(d * k)];
+  const size = fitRoom(room, furniture, ...want);
   changeRoom(room, furniture, (r) => {
-    const [w, d] = r.base || [r.w, r.d], k = scaleOf(id);
-    r.w = Math.round(w * k); r.d = Math.round(d * k);
+    [r.w, r.d] = size;
     if (id === 'm') { delete r.base; delete r.size; } else { r.base = [w, d]; r.size = id; }
   });
+  return size[0] === want[0] && size[1] === want[1];
 }
 export function setRoomDims(room, furniture, w, d) {
-  changeRoom(room, furniture, (r) => { r.w = w; r.d = d; delete r.base; delete r.size; });
+  const [fw, fd] = fitRoom(room, furniture, w, d);
+  changeRoom(room, furniture, (r) => { r.w = fw; r.d = fd; delete r.base; delete r.size; });
+  return fw === w && fd === d; // false when the furniture stopped it
 }

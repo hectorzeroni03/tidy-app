@@ -45,6 +45,7 @@ export const ROOM_TEMPLATES = {
   ] },
   closet: { label: 'Closet', w: 260, d: 190, furniture: [
     { type: 'rod', name: 'Clothes rail', x: 40, y: 0, spots: [spot('Rail', 'Jackets', 'Shirts', 'Pants')] },
+    { type: 'wallshelf', name: 'Shelf above rail', x: 40, y: 0, w: 130, d: 35, spots: [spot('Shelf', 'Hats', 'Storage box')] },
     { type: 'shelf', name: 'Closet shelf', x: 175, y: 0, w: 80, d: 35, spots: [spot('Top shelf', 'Suitcase', 'Spare blankets'), spot('Shelves', 'Sweaters', 'Jeans'), spot('Bottom shelf', 'Gym bag')] },
     { type: 'shoes', name: 'Shoe rack', x: 0, y: 65, w: 32, d: 75, spots: [spot('Racks', 'Sneakers', 'Boots')] },
     { type: 'basket', name: 'Hamper', x: 205, y: 90, spots: [spot('Hamper', 'Dirty clothes')] },
@@ -60,7 +61,7 @@ export function fromTemplate(key, takenNames = []) {
   for (let n = 2; takenNames.includes(name); n++) name = `${t.label} ${n}`;
   const furniture = t.furniture.map((f) => {
     const size = FURNITURE_TYPES[f.type];
-    return { id: newId('f'), roomId, w: size.w, d: size.d, h: size.h, ...f, spots: f.spots.map((s) => ({ ...s, items: [...s.items] })) };
+    return { id: newId('f'), roomId, w: size.w, d: size.d, h: size.h, ...(size.up ? { up: size.up } : {}), ...f, spots: f.spots.map((s) => ({ ...s, items: [...s.items] })) };
   });
   return { room: { id: roomId, name, w: t.w, d: t.d }, furniture };
 }

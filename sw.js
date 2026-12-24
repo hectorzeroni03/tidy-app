@@ -1,6 +1,6 @@
 // Offline support. Every version of the app is kept as one complete set of files, and a page only ever gets files from
 // a single set. Mixing sets breaks the app, so bump CACHE with every change, or the change never reaches anyone.
-const CACHE = 'tidy-v7';
+const CACHE = 'tidy-v8';
 const FILES = ['./', 'index.html', 'setup.html', 'css/app.css', 'manifest.webmanifest', 'js/app.js', 'js/update.js', 'js/store.js', 'js/photos.js', 'js/util.js',
   'js/templates.js', 'js/facing.js', 'js/furniture-models.js', 'js/clutter.js', 'js/layout.js', 'js/units.js', 'js/suggest.js', 'js/share.js', 'js/reset.js', 'js/rewards.js', 'js/decor.js', 'js/views/decorate.js', 'js/setup.js', 'js/views/load-setup.js',
   'js/three-view.js', 'js/views/tonight.js', 'js/views/progress.js', 'js/views/find.js', 'js/views/space.js', 'js/views/settings.js',

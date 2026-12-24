@@ -89,7 +89,7 @@ function decorate(room, furniture, messy, deco, W, D) {
   const taken = blockers(room, furniture), cx = room.w / 2, cy = room.d / 2;
   const toWall = (x, y) => Math.min(x, room.w - x) + Math.min(y, room.d - y); // lowest in the corners
   // The camera starts at the bottom right of the plan, so count what stands between a spot and that corner.
-  const hidden = (x, y) => [35, 60, 85, 110].filter((r) => furniture.some((f) => f.h > 35 && !isDoor(f) && overlaps({ x: x + r * 0.58 - 15, y: y + r * 0.81 - 15, w: 30, d: 30 }, f))).length;
+  const hidden = (x, y) => [35, 60, 85, 110].filter((r) => furniture.some((f) => f.h > 35 && !f.up && !isDoor(f) && overlaps({ x: x + r * 0.58 - 15, y: y + r * 0.81 - 15, w: 30, d: 30 }, f))).length;
   const back = (x, y) => toWall(x, y) + (x + y) * 0.2;
   const put = (g, spot, turn = 0) => { g.rotation.y = turn; g.position.set((spot.x + spot.w / 2) * CM, 0, (spot.y + spot.d / 2) * CM); group.add(g); taken.push(spot); return g; };
   const warm = (x, y, z, power, reach) => { const l = new PointLight('#FFC173', power, reach, 1.6); l.position.set(x, y, z); group.add(l); };
@@ -122,8 +122,8 @@ function decorate(room, furniture, messy, deco, W, D) {
     for (const side of ['far', 'left']) {
       const len = side === 'far' ? room.w : room.d, half = w * 50 + 35;
       for (let at = half; at <= len - half; at += 10) {
-        const zone = side === 'far' ? { x: at - half, y: 0, w: half * 2, d: 25 } : { x: 0, y: at - half, w: 25, d: half * 2 };
-        best.push({ side, at, cost: furniture.reduce((n, f) => n + (f.h > 90 && overlaps(zone, f) ? f.h : 0), 0) + Math.abs(at - len / 2) * 0.1 + (side === 'left' ? 5 : 0) });
+        const zone = { h: 210, ...(side === 'far' ? { x: at - half, y: 0, w: half * 2, d: 25 } : { x: 0, y: at - half, w: 25, d: half * 2 }) };
+        best.push({ side, at, cost: furniture.reduce((n, f) => n + ((f.up || 0) + f.h > 90 && overlaps(zone, f) ? (f.up || 0) + f.h : 0), 0) + Math.abs(at - len / 2) * 0.1 + (side === 'left' ? 5 : 0) });
       }
     }
     best.sort((a, b) => a.cost - b.cost);
@@ -141,7 +141,7 @@ function decorate(room, furniture, messy, deco, W, D) {
 function roam(room, taken) {
   const step = Math.max(20, Math.ceil(Math.max(room.w, room.d) / 30)), open = new Set(), key = (i, j) => `${i},${j}`;
   for (let i = 0; 18 + i * step <= room.w - 18; i++) for (let j = 0; 18 + j * step <= room.d - 18; j++) {
-    if (!taken.some((o) => overlaps({ x: i * step, y: j * step, w: 36, d: 36 }, o))) open.add(key(i, j));
+    if (!taken.some((o) => overlaps({ x: i * step, y: j * step, w: 36, d: 36, h: 30 }, o))) open.add(key(i, j));
   }
   // Keep to the biggest connected patch, so it never gets stuck in a gap between furniture.
   let free = new Set();
@@ -191,7 +191,7 @@ function build(room, furniture, sel, messy, found, deco) {
   const floor = new Mesh(new PlaneGeometry(W, D), new MeshStandardMaterial({ color: '#E2D5BE', roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); floor.receiveShadow = true;
   group.add(floor);
-  const wallH = deco.night ? 2.3 : 1.1;
+  const wallH = deco.night || furniture.some((f) => f.up) ? 2.3 : 1.1; // tall enough for what hangs on them
   // Walls in plan order: top, right, bottom, left. `out` points away from the room.
   const walls = [[W, W / 2, 0, 0, [0, -1]], [D, W, D / 2, Math.PI / 2, [1, 0]], [W, W / 2, D, 0, [0, 1]], [D, 0, D / 2, Math.PI / 2, [-1, 0]]];
   for (const [len, x, z, turn, out] of walls) {
@@ -217,7 +217,7 @@ function build(room, furniture, sel, messy, found, deco) {
     }
     if (deco.night && f.type === 'nightstand') piece.traverse((o) => { if (o.material?.color?.getHexString() === 'fbe9c0') { o.material.emissive.set('#FFC766'); o.material.emissiveIntensity = 1.1; } });
     piece.rotation.y = -(dir + (f.diag ? 0.5 : 0)) * Math.PI / 2;
-    piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
+    piece.position.set(f.x * CM + w / 2, (f.up || 0) * CM, f.y * CM + d / 2);
     group.add(piece);
     if (f.type === 'door') {
       const meshes = [];
@@ -235,12 +235,12 @@ function build(room, furniture, sel, messy, found, deco) {
   }
   decorate(room, furniture, messy, deco, W, D);
   scene.add(group);
-  const view = `${room.id}:${room.w}x${room.d}`; // frame the room again when it changes size
+  const mid = wallH > 2 ? 0.8 : 0.3, view = `${room.id}:${room.w}x${room.d}:${mid}`; // frame the room again when it changes size
   if (lastView !== view) {
     lastView = view;
     const reach = Math.max(W, D, 3); // small rooms still need space for tall furniture
-    controls.target.set(W / 2, 0.3, D / 2);
-    camera.position.set(W / 2 + reach * 0.85, reach * 1.2, D / 2 + reach * 1.2);
+    controls.target.set(W / 2, mid, D / 2);
+    camera.position.set(W / 2 + reach * 0.85, reach * 1.2 + mid - 0.3, D / 2 + reach * 1.2);
     controls.update();
   }
 }

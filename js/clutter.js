@@ -189,6 +189,14 @@ const CLUTTER = {
     garment(k, GREEN, 0, h, 0, 0.28, 0.4);
     k.box('#C9A878', 0.2, 0.11, 0.28, w * 0.25, h, 0, 0.006);
   },
+  wallshelf(k, w, h, d) {
+    clothes(k, 0, h * 0.55, 0, Math.min(0.36, w * 0.35));
+    k.box(RED, w * 0.16, 0.24, 0.03, w * 0.3, -0.16, d / 2 + 0.01, 0.014);
+  },
+  ottoman(k, w, h, d) {
+    clothes(k, 0, h, 0, Math.min(w, d) * 0.75);
+    garment(k, BLUE, w * 0.2, 0.005, d / 2 + 0.12, 0.28, 0.5);
+  },
   door() {},
   other(k, w, h, d) {
     clothes(k, 0, h, 0, Math.min(w, d) * 0.7);
