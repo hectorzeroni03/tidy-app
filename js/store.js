@@ -21,6 +21,14 @@ export const FURNITURE_TYPES = {
   table: { label: 'Table', color: '#B99572', w: 100, d: 60, h: 45 },
   tv: { label: 'TV stand', color: '#6F7C76', w: 150, d: 40, h: 50 },
   bin: { label: 'Bin', color: '#7D8C84', w: 35, d: 35, h: 50 },
+  fridge: { label: 'Fridge', color: '#C3CDD2', w: 70, d: 70, h: 180 },
+  stove: { label: 'Stove', color: '#87918C', w: 60, d: 60, h: 90 },
+  sink: { label: 'Kitchen sink', color: '#A9C3CC', w: 60, d: 60, h: 90 },
+  counter: { label: 'Counter', color: '#C9B79B', w: 90, d: 60, h: 90 },
+  cabinet: { label: 'Cabinet', color: '#B99572', w: 80, d: 45, h: 180 },
+  toilet: { label: 'Toilet', color: '#DCE3E4', w: 40, d: 65, h: 45 },
+  tub: { label: 'Shower or tub', color: '#A9C3CC', w: 170, d: 75, h: 55 },
+  vanity: { label: 'Bathroom sink', color: '#C9B79B', w: 80, d: 50, h: 85 },
   other: { label: 'Other', color: '#B7C4BC', w: 60, d: 60, h: 60 },
 };
 
@@ -47,11 +55,11 @@ function defaults() {
     ] }),
     f('dchair', 'bedroom', 'chair', 'Desk chair', 295, 95, { spots: [{ name: 'Keep clear', items: [] }] }),
     f('cchair', 'bedroom', 'chair', 'Clothes chair', 190, 160, { spots: [{ name: 'Keep clear', items: [] }] }),
-    f('dresser', 'bedroom', 'dresser', 'Dresser', 20, 260, { spots: [
+    f('dresser', 'bedroom', 'dresser', 'Dresser', 0, 225, { w: 50, d: 100, spots: [
       { name: 'Top drawers', items: ['Socks', 'Underwear'] }, { name: 'Bottom drawers', items: ['Clean clothes'] },
     ] }),
     f('hamper', 'bedroom', 'basket', 'Hamper', 250, 260, { spots: [{ name: 'Hamper', items: ['Dirty clothes'] }] }),
-    f('hook', 'bedroom', 'hook', 'Door hook', 330, 300, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
+    f('hook', 'bedroom', 'hook', 'Door hook', 190, 0, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
     f('couch', 'living', 'couch', 'Couch', 20, 190, { spots: [{ name: 'Arm', items: ['Blanket'] }] }),
     f('ctable', 'living', 'table', 'Coffee table', 60, 100),
     f('tv', 'living', 'tv', 'TV stand', 20, 10, { spots: [{ name: 'Left basket', items: ['Game controllers', 'Remotes'] }] }),
@@ -84,6 +92,7 @@ function defaults() {
     dropDay: 0,       // 0 = Sunday
     photos: [],       // [{ id, spot, date }] — image data is in IndexedDB
     seenRewards: [],
+    welcomed: false,  // true once the "did someone set up your rooms?" card is answered
   };
 }
 

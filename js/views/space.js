@@ -1,5 +1,9 @@
 import { state, update, newId, FURNITURE_TYPES } from '../store.js';
 import { esc } from '../util.js';
+import { ROOM_TEMPLATES, fromTemplate } from '../templates.js';
+import { turn } from '../facing.js';
+import { makeLink } from '../share.js';
+import { loadSetupForm, loadSetupActions } from './load-setup.js';
 import { setUi, ui as UI, render as rerender } from '../app.js';
 
 let three = null; // lazily loaded 3D module
@@ -50,14 +54,30 @@ function detail(f) {
   </section>`;
 }
 
+const templatePicker = () => `<section class="card stack">
+  <div class="row-between"><h2>Add a room</h2>${state.rooms.length ? '<button class="link" data-act="closeAdd">Cancel</button>' : ''}</div>
+  <p class="muted small">Templates come with furniture and suggested homes. You can change everything.</p>
+  <div class="grid2">${Object.entries(ROOM_TEMPLATES).map(([k, t]) => `<button class="btn" data-act="addTemplate" data-key="${k}">${t.label}</button>`).join('')}</div>
+  <button class="btn small" data-act="addEmpty">Empty room</button>
+</section>`;
+
+const shareCard = () => `<section class="card stack">
+  <h2>Set this up for someone else</h2>
+  <p class="muted small">Build the rooms here, then send them as a link. It includes every room, what lives where, and the reset spots from Settings. Anyone with the link can see them. Your streak, photos and rewards are not included.</p>
+  ${state.rooms.length ? '<button class="btn primary" data-act="share">Send these rooms</button><p class="small" id="shareNote" role="status" hidden></p>' : ''}
+  <details><summary>Load rooms someone sent you</summary><div class="stack">${loadSetupForm()}
+    <button class="btn" data-act="pasteSetup">Paste my rooms</button></div></details>
+</section>`;
+
 export function render(ui) {
   const r = room(ui);
-  if (!r) return `<header class="page-head"><h1>My space</h1></header><button class="btn primary" data-act="addRoom">Add a room</button>`;
+  if (!r) return `<header class="page-head"><h1>My space</h1></header>${templatePicker()}${shareCard()}`;
   ui.roomId = r.id;
   const sel = state.furniture.find((f) => f.id === ui.sel && f.roomId === r.id);
   return `<header class="page-head"><h1>My space</h1></header>
   <div class="chips">${state.rooms.map((x) => `<button class="chip ${x.id === r.id ? 'on' : ''}" data-act="room" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
     <button class="chip add" data-act="addRoom">+ Room</button></div>
+  ${ui.addingRoom ? templatePicker() : ''}
   <div class="seg" role="group" aria-label="View">
     <button class="${ui.mode === '3d' ? 'on' : ''}" data-act="mode" data-mode="3d">3D view</button>
     <button class="${ui.mode === '2d' ? 'on' : ''}" data-act="mode" data-mode="2d">2D plan (edit)</button>
@@ -77,7 +97,8 @@ export function render(ui) {
       <label class="field">Depth (cm)<input type="number" min="100" value="${r.d}" data-change="roomDim" data-k="d"></label>
     </div>
     ${state.rooms.length > 1 ? `<button class="btn small danger" data-act="delRoom">Delete this room</button>` : ''}
-  </details>`;
+  </details>
+  ${shareCard()}`;
 }
 
 export async function mount(root, ui) {
@@ -152,12 +173,32 @@ function withSel(fn) {
 export const actions = {
   room(el) { setUi({ roomId: el.dataset.id, sel: null }); },
   mode(el) { setUi({ mode: el.dataset.mode }); },
-  addRoom() {
+  ...loadSetupActions,
+  async share() {
+    const url = await makeLink();
+    const note = document.getElementById('shareNote');
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Your rooms in Tidy', url }); return; }
+      await navigator.clipboard.writeText(url);
+      note.textContent = 'Link copied. Paste it into a message.';
+      note.hidden = false;
+    } catch (e) {
+      if (e.name !== 'AbortError') prompt('Copy this link and send it', url);
+    }
+  },
+  addRoom() { setUi({ addingRoom: !UI.addingRoom }); },
+  closeAdd() { setUi({ addingRoom: false }); },
+  addTemplate(el) {
+    const { room: r, furniture } = fromTemplate(el.dataset.key, state.rooms.map((x) => x.name));
+    update((s) => { s.rooms.push(r); s.furniture.push(...furniture); });
+    setUi({ roomId: r.id, sel: null, addingRoom: false });
+  },
+  addEmpty() {
     const name = prompt('Room name', 'Closet');
     if (!name) return;
     const id = newId('room');
     update((s) => s.rooms.push({ id, name, w: 300, d: 300 }));
-    setUi({ roomId: id, sel: null });
+    setUi({ roomId: id, sel: null, addingRoom: false });
   },
   delRoom() {
     const r = room(UI);
@@ -179,7 +220,7 @@ export const actions = {
   delItem(el) { withSel((f) => { f.spots[+el.dataset.i].items.splice(+el.dataset.j, 1); }); },
   dim(el) { withSel((f) => { f[el.dataset.k] = Math.max(5, +el.value || f[el.dataset.k]); }); },
   type(el) { withSel((f) => { f.type = el.value; }); },
-  rotate() { withSel((f) => { [f.w, f.d] = [f.d, f.w]; }); },
+  rotate() { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id)); }); },
   delete() {
     const f = state.furniture.find((x) => x.id === UI.sel);
     if (!f || !confirm(`Delete ${f.name}?`)) return;

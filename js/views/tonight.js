@@ -1,6 +1,7 @@
 import { state, update, dayKey, streak, topType, toggleLog, todayChecks, CLEAN_TYPES } from '../store.js';
 import { esc, plural, DAYS, fmtDate } from '../util.js';
 import { go, setUi } from '../app.js';
+import { loadSetupForm, loadSetupActions } from './load-setup.js';
 
 export function heatmap(ui) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -47,6 +48,10 @@ export function render(ui) {
   <header class="page-head"><div class="eyebrow">Your goal</div><h1>${esc(state.goal)}</h1></header>
   ${unlocked ? `<section class="card celebrate"><strong>${s}-day streak!</strong> You unlocked: ${esc(unlocked.name)}
      <button class="link" data-act="seen" data-id="${unlocked.id}">Nice</button></section>` : ''}
+  ${state.welcomed ? '' : `<section class="card stack"><h2>Did someone set up your rooms?</h2>
+    ${loadSetupForm()}
+    <div class="row"><button class="btn primary" data-act="pasteSetup">Paste my rooms</button>
+    <button class="link" data-act="skipSetup">No, hide this</button></div></section>`}
   ${heatmap(ui)}
   <section class="card">
     <div class="row-between"><h2>Tonight's reset</h2><span class="muted">${count} of ${spots.length}</span></div>
@@ -71,6 +76,8 @@ export function render(ui) {
 }
 
 export const actions = {
+  ...loadSetupActions,
+  skipSetup() { update((s) => { s.welcomed = true; }); },
   check(el) {
     const id = el.dataset.id, today = dayKey();
     update((s) => {
