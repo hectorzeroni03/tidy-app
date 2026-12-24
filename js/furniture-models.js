@@ -1,12 +1,12 @@
 // Simple 3D furniture, built from rounded boxes and cylinders. Sizes are in metres.
 // Each model stands on the floor around the middle of its footprint, with its back at -z and its front at +z.
 import { Group, Mesh, MeshStandardMaterial, Color, CylinderGeometry, RoundedBoxGeometry } from '../vendor/three-bundle.js';
+import { clutter } from './clutter.js';
 
 const WHITE = '#F7F8F6', DARK = '#39423E', METAL = '#AEB7B5', CLOTH = '#EDE6D8', GLASS = '#CFE0E4', TOP = '#F0ECE4';
 const shade = (c, k) => '#' + new Color(c).lerp(new Color(k < 0 ? '#000000' : '#ffffff'), Math.abs(k)).getHexString();
 
-function kit(tint) {
-  const g = new Group();
+function kit(tint, g = new Group()) {
   const mat = (color, opt = {}) => {
     const c = new Color(color);
     if (tint) c.lerp(new Color(tint), 0.6);
@@ -243,8 +243,10 @@ const MODELS = {
   },
 };
 
-export function model(type, color, w, h, d, tint) {
+// Pass the piece's name as `mess` to draw it messy.
+export function model(type, color, w, h, d, tint, mess = null) {
   const k = kit(tint);
   (MODELS[type] || MODELS.other)(k, color, w, h, d);
+  if (mess !== null) clutter(kit(null, k.g), type, w, h, d, mess);
   return k.g;
 }
