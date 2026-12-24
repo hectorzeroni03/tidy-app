@@ -35,6 +35,10 @@ export const FURNITURE_TYPES = {
   other: { label: 'Other', color: '#B7C4BC', w: 60, d: 60, h: 60 },
 };
 
+// For pick lists: alphabetical, with "Other" last.
+export const TYPE_LIST = Object.entries(FURNITURE_TYPES)
+  .sort(([a, x], [b, y]) => (a === 'other') - (b === 'other') || x.label.localeCompare(y.label));
+
 let uid = Date.now();
 export const newId = (p = 'id') => p + (uid++).toString(36);
 
@@ -94,6 +98,7 @@ function defaults() {
       { id: 'w2', days: 14, name: 'Reward from Stanley' },
       { id: 'w3', days: 30, name: 'Bigger reward from Stanley' },
     ],
+    units: null,      // 'in' or 'cm'; null follows the device's region
     dropDay: 0,       // 0 = Sunday
     photos: [],       // [{ id, spot, date }] — image data is in IndexedDB
     seenRewards: [],
