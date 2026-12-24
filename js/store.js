@@ -21,6 +21,14 @@ export const FURNITURE_TYPES = {
   table: { label: 'Table', color: '#B99572', w: 100, d: 60, h: 45 },
   tv: { label: 'TV stand', color: '#6F7C76', w: 150, d: 40, h: 50 },
   bin: { label: 'Bin', color: '#7D8C84', w: 35, d: 35, h: 50 },
+  fridge: { label: 'Fridge', color: '#C3CDD2', w: 70, d: 70, h: 180 },
+  stove: { label: 'Stove', color: '#87918C', w: 60, d: 60, h: 90 },
+  sink: { label: 'Kitchen sink', color: '#A9C3CC', w: 60, d: 60, h: 90 },
+  counter: { label: 'Counter', color: '#C9B79B', w: 90, d: 60, h: 90 },
+  cabinet: { label: 'Cabinet', color: '#B99572', w: 80, d: 45, h: 180 },
+  toilet: { label: 'Toilet', color: '#DCE3E4', w: 40, d: 65, h: 45 },
+  tub: { label: 'Shower or tub', color: '#A9C3CC', w: 170, d: 75, h: 55 },
+  vanity: { label: 'Bathroom sink', color: '#C9B79B', w: 80, d: 50, h: 85 },
   other: { label: 'Other', color: '#B7C4BC', w: 60, d: 60, h: 60 },
 };
 
@@ -84,6 +92,7 @@ function defaults() {
     dropDay: 0,       // 0 = Sunday
     photos: [],       // [{ id, spot, date }] — image data is in IndexedDB
     seenRewards: [],
+    welcomed: false,  // true once the "did someone set up your rooms?" card is answered
   };
 }
 

@@ -66,6 +66,12 @@ input, select, textarea { min-height: 44px; border-radius: 12px; border: 1px sol
 textarea { padding: 10px 12px; resize: vertical; }
 .row select { flex: 1; width: auto; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.card.stack h2, .card.stack p { margin: 0; }
+.error { color: var(--warn); }
+ol .btn { margin: 2px 0; }
+ol li { margin-bottom: 10px; }
+a.btn { text-decoration: none; }
 .title-input { font-size: 18px; font-weight: 600; border-color: transparent; padding: 0 6px; }
 .title-input:focus, .spot-name:focus { border-color: #C9D2CA; }
 .spot { background: var(--bg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }

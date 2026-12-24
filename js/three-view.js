@@ -78,9 +78,11 @@ function build(room, furniture, sel, messy) {
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
     const color = f.id === sel ? '#E3A963' : t.color;
-    const w = f.w * CM, d = f.d * CM, h = f.h * CM;
-    const mesh = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial({ color, roughness: 0.7 }));
-    mesh.position.set(f.x * CM + w / 2, h / 2, f.y * CM + d / 2);
+    const w = f.w * CM, d = f.d * CM;
+    const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
+    const tall = f.type === 'hook' ? Math.min(h, 0.12) : h; // hooks hang on the wall instead of standing on the floor
+    const mesh = new Mesh(new BoxGeometry(w, tall, d), new MeshStandardMaterial({ color, roughness: 0.7 }));
+    mesh.position.set(f.x * CM + w / 2, h - tall / 2, f.y * CM + d / 2);
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.id = f.id;
     group.add(mesh); pickables.push(mesh);
     const edges = new LineSegments(new EdgesGeometry(mesh.geometry), new LineBasicMaterial({
@@ -93,8 +95,9 @@ function build(room, furniture, sel, messy) {
   scene.add(group);
   if (lastRoomId !== room.id) {
     lastRoomId = room.id;
+    const reach = Math.max(W, D, 3); // small rooms still need space for tall furniture
     controls.target.set(W / 2, 0.3, D / 2);
-    camera.position.set(W / 2 + Math.max(W, D) * 0.75, Math.max(W, D) * 1.05, D / 2 + Math.max(W, D) * 1.05);
+    camera.position.set(W / 2 + reach * 0.85, reach * 1.2, D / 2 + reach * 1.2);
     controls.update();
   }
 }
