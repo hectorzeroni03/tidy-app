@@ -4,6 +4,7 @@ import * as progress from './views/progress.js';
 import * as find from './views/find.js';
 import * as space from './views/space.js';
 import * as settings from './views/settings.js';
+import { watchForUpdates } from './update.js';
 
 const VIEWS = { tonight, progress, find, space, settings };
 const TABS = [
@@ -66,4 +67,4 @@ subscribe(() => render());
 window.addEventListener('focus', () => render()); // a new day may have started
 render();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+watchForUpdates();
