@@ -7,7 +7,7 @@ const GOLD = { color: '#D9A62E', metalness: 0.55, roughness: 0.35 };
 const LEAF = ['#4E8F5E', '#64A56F', '#3F7D52'];
 
 // Clean floor: the furniture, with space kept free in front of doors.
-export const blockers = (room, furniture) => furniture.map((f) => (isDoor(f) ? { x: f.x - 20, y: f.y - 20, w: f.w + 40, d: f.d + 40 } : f));
+export const blockers = (room, furniture) => furniture.map((f) => (isDoor(f) ? { x: f.x - 20, y: f.y - 20, w: f.w + 40, d: f.d + 40, h: 200 } : f));
 // Finds open floor for something of w by d cm, as near as possible to where `score` is lowest. Null when the room is full.
 export function findSpot(room, taken, w, d, score) {
   const step = Math.max(10, Math.round(Math.max(room.w, room.d) / 50));

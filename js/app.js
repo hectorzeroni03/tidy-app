@@ -1,4 +1,5 @@
-import { state, subscribe } from './store.js';
+import { state, subscribe, save } from './store.js';
+import { growRoom } from './layout.js';
 import * as tonight from './views/tonight.js';
 import * as progress from './views/progress.js';
 import * as find from './views/find.js';
@@ -68,3 +69,6 @@ window.addEventListener('focus', () => render()); // a new day may have started
 render();
 
 watchForUpdates();
+// Rooms could once be made smaller than a piece in them.
+state.rooms.forEach((r) => growRoom(r, state.furniture.filter((f) => f.roomId === r.id)));
+save();

@@ -2,6 +2,7 @@
 // The data sits after the # in the link, which browsers do not send to the web server.
 // This file must work with older cached copies of store.js, so import only `state` and `update` from it.
 import { state, update } from './store.js';
+import { facing } from './facing.js';
 
 const MAX_CODE = 60000;
 
@@ -18,7 +19,7 @@ export async function makeCode() {
   const order = state.rooms.flatMap((r) => state.furniture.filter((f) => f.roomId === r.id)).map((f) => f.id);
   const data = {
     r: state.rooms.map((r) => [r.name, r.w, r.d, state.furniture.filter((f) => f.roomId === r.id)
-      .map((f) => [f.type, f.name, f.x, f.y, f.w, f.d, f.h, f.spots.map((s) => [s.name, s.items]), ...(Number.isInteger(f.dir) ? [f.dir + (f.diag ? 4 : 0)] : [])])]),
+      .map((f, _, all) => [f.type, f.name, f.x, f.y, f.w, f.d, f.h, f.spots.map((s) => [s.name, s.items]), ...(Number.isInteger(f.dir) || f.up ? [facing(f, r, all) + (f.diag ? 4 : 0)] : []), ...(f.up ? [f.up] : [])])]),
     t: state.resetSpots.map((s) => [s.title, s.steps, ...(s.piece === 'none' ? [-1] : order.includes(s.piece) ? [order.indexOf(s.piece)] : [])]),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
@@ -56,11 +57,11 @@ export async function readCode(text) {
   const furniture = [];
   const rooms = arr(data.r, 30).map(([name, w, d, pieces]) => {
     const room = { id: id('room'), name: str(name), w: num(w, 100, 5000), d: num(d, 100, 5000) };
-    for (const [type, fname, x, y, fw, fd, fh, spots, dir] of arr(pieces, 200)) {
+    for (const [type, fname, x, y, fw, fd, fh, spots, dir, up] of arr(pieces, 200)) {
       furniture.push({ id: id('f'), roomId: room.id, type: /^[a-z]{1,20}$/.test(type) ? type : 'other', name: str(fname),
         x: num(x, -500, 5000), y: num(y, -500, 5000), w: num(fw, 5, 5000), d: num(fd, 5, 5000), h: num(fh, 5, 500),
         spots: arr(spots, 50).map(([sname, items]) => ({ name: str(sname), items: arr(items, 200).map((i) => str(i)) })),
-        ...(dir === undefined ? {} : { dir: num(dir, 0, 7) % 4, ...(dir >= 4 ? { diag: true } : {}) }) });
+        ...(dir === undefined ? {} : { dir: num(dir, 0, 7) % 4, ...(dir >= 4 ? { diag: true } : {}) }), ...(up === undefined ? {} : { up: num(up, 1, 300) }) });
     }
     return room;
   });

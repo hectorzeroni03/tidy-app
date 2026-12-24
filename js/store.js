@@ -17,11 +17,13 @@ export const FURNITURE_TYPES = {
   chair: { label: 'Chair', color: '#8E9C94', w: 50, d: 50, h: 45 },
   dresser: { label: 'Dresser', color: '#B99572', w: 100, d: 50, h: 90 },
   shelf: { label: 'Shelf', color: '#B99572', w: 80, d: 30, h: 180 },
+  wallshelf: { label: 'Wall shelf', color: '#B99572', w: 100, d: 30, h: 35, up: 175 }, // up = height off the floor
   nightstand: { label: 'Nightstand', color: '#B99572', w: 45, d: 40, h: 55 },
   basket: { label: 'Basket', color: '#D8C7A0', w: 45, d: 45, h: 40 },
   hook: { label: 'Hook', color: '#8F9A94', w: 40, d: 10, h: 160 },
   couch: { label: 'Couch', color: '#8FA9C4', w: 200, d: 90, h: 45 },
   table: { label: 'Table', color: '#B99572', w: 100, d: 60, h: 45 },
+  ottoman: { label: 'Ottoman', color: '#B58E77', w: 65, d: 50, h: 42 },
   tv: { label: 'TV stand', color: '#6F7C76', w: 150, d: 40, h: 50 },
   bin: { label: 'Bin', color: '#7D8C84', w: 35, d: 35, h: 50 },
   fridge: { label: 'Fridge', color: '#C3CDD2', w: 70, d: 70, h: 180 },

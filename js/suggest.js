@@ -19,7 +19,7 @@ const RULES = [
   [/mail|letter|package|bill\b|bills/, [['table', 'Mail tray'], ['desk', 'Desk tray']]],
   [/paper|receipt|document|\bforms?\b|passport/, [['desk', 'Desk tray'], ['table', 'Mail tray']]],
   [/cookbook|book|magazine|board game|puzzle/, [['shelf', 'Shelves'], ['nightstand', 'Drawer']]],
-  [/blanket|throw|pillow/, [['couch', 'Arm'], ['bed', 'Under the bed']]],
+  [/blanket|throw|pillow/, [['couch', 'Arm'], ['ottoman', 'Inside'], ['bed', 'Under the bed']]],
   [/sheet|duvet|comforter|suitcase|luggage/, [['bed', 'Under the bed'], ['shelf', 'Top shelf'], ['cabinet', 'Shelves']]],
   [/tooth|floss|razor|mouthwash/, [['vanity', 'Cup']]],
   [/medicine|pill|vitamin|skincare|lotion|sunscreen|deodorant|cologne|perfume|makeup|\bhair/, [['vanity', 'Mirror cabinet'], ['dresser', 'Top drawers']]],

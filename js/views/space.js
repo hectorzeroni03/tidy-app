@@ -3,7 +3,7 @@ import { esc } from '../util.js';
 import { ROOM_TEMPLATES, fromTemplate } from '../templates.js';
 import { facing } from '../facing.js';
 import { unit, toUnit, fromUnit, STEP, showDims } from '../units.js';
-import { SIZES, pieceSize, resizePiece, roomSize, resizeRoom, setRoomDims, turn, keepInside, settle, snapDoor, isDoor } from '../layout.js';
+import { SIZES, pieceSize, resizePiece, roomSize, resizeRoom, setRoomDims, fitRoom, growRoom, turn, keepInside, settle, snapDoor, isDoor, lift, raise, lower, sharesSpot } from '../layout.js';
 import { ideasFor, giveHome } from '../suggest.js';
 import { makeLink } from '../share.js';
 import { decor } from '../rewards.js';
@@ -15,22 +15,31 @@ let three = null; // lazily loaded 3D module
 
 function room(ui) { return state.rooms.find((r) => r.id === ui.roomId) || state.rooms[0]; }
 
-const NO_BACK = ['table', 'basket', 'bin', 'other']; // look the same from every side
+const NO_BACK = ['table', 'basket', 'bin', 'ottoman', 'other']; // look the same from every side
 
 function plan2d(r, ui) {
   const items = state.furniture.filter((f) => f.roomId === r.id);
   // Every room is drawn at the same scale, so a bed looks the same size wherever it is.
   const widest = Math.max(400, ...state.rooms.map((x) => x.w)) + 30; // leaves room to drag the wall out
   return `<div class="plan-wrap"><div class="plan" id="plan" style="width:${r.w / widest * 100}%;aspect-ratio:${r.w} / ${r.d}" data-w="${r.w}" data-d="${r.d}">
-    ${items.map((f) => {
+    ${[...items].sort((a, b) => (a.up || 0) - (b.up || 0)).map((f) => {
       const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
-      return `<button class="piece ${NO_BACK.includes(f.type) ? '' : 'back' + facing(f, r, items)} ${f.w < 60 ? 'tight' : ''} ${f.id === ui.sel ? 'sel' : ''} ${Math.min(f.w, f.d) < 20 ? 'thin' : ''} ${f.diag ? 'diag' : ''} ${f.id === ui.found ? 'found' : ''}" data-piece="${f.id}"
+      return `<button class="piece ${NO_BACK.includes(f.type) ? '' : 'back' + facing(f, r, items)} ${f.w < 60 ? 'tight' : ''} ${f.id === ui.sel ? 'sel' : ''} ${Math.min(f.w, f.d) < 20 ? 'thin' : ''} ${f.diag ? 'diag' : ''} ${f.up ? 'raised' : ''} ${f.id === ui.found ? 'found' : ''}" data-piece="${f.id}"
         style="left:${f.x / r.w * 100}%;top:${f.y / r.d * 100}%;width:${f.w / r.w * 100}%;height:${f.d / r.d * 100}%;background:${t.color}"
         aria-label="${esc(f.name)}"><span>${esc(f.name)}</span>${state.messy[f.id] ? '<i class="messy-dot"></i>' : ''}${f.id === ui.sel && !isDoor(f) ? ['e', 's', 'se'].map((h) => `<i class="handle ${h}" data-handle="${h}"></i>`).join('') : ''}</button>`;
     }).join('')}
     <i class="wall e" data-wall="e"></i><i class="wall s" data-wall="s"></i>
   </div></div>
   <p class="muted small">Drag furniture to move it. Tap a piece to turn it, or to resize it with the green dots. Drag the right or bottom wall to resize the room.</p>`;
+}
+
+// A shelf above a clothes rail: which level a piece is on, and what else is in the same spot.
+function levelRow(f) {
+  const mates = sharesSpot(f, state.furniture.filter((x) => x.roomId === f.roomId));
+  const button = (up, label) => `<button class="${!!f.up === up ? 'on' : ''}" data-act="level" data-up="${up ? 1 : ''}" aria-pressed="${!!f.up === up}">${label}</button>`;
+  return `<div class="seg" role="group" aria-label="Level">${button(false, 'On the floor')}${button(true, 'Raised')}</div>
+    ${f.up ? `<div class="level">${stepper('Off the floor', f.up, 'dim', 'up')}</div>` : ''}
+    ${mates.length ? `<div class="chips level">${mates.map((x) => `<button class="chip" data-act="pickPiece" data-id="${x.id}">${(x.up || 0) > (f.up || 0) ? 'Above' : 'Below'}: ${esc(x.name)}</button>`).join('')}</div>` : ''}`;
 }
 
 const sizeButtons = (act, now, label) => `<div class="seg three" role="group" aria-label="${label}">${SIZES.map(([id, name]) =>
@@ -65,6 +74,7 @@ function detail(f) {
     <div class="row tools"><button class="btn small turn" data-act="rotate" data-by="-1" aria-label="Turn left 45 degrees">↺</button>
       <button class="btn small turn" data-act="rotate" data-by="1" aria-label="Turn right 45 degrees">↻</button>
       ${sizeButtons('pieceSize', pieceSize(f), 'Furniture size')}</div>
+    ${levelRow(f)}
     <details ${keep('size')}><summary>Custom size: ${side ? showDims(f.d, f.w) : showDims(f.w, f.d)}</summary><div class="stack">
       ${stepper('Width', side ? f.d : f.w, 'dim', 'w')}${stepper('Depth', side ? f.w : f.d, 'dim', 'd')}${stepper('Height', f.h, 'dim', 'h')}</div></details>
     <div class="stack" id="spots">
@@ -79,6 +89,7 @@ function detail(f) {
     ${ideas.length ? `<h3>Often kept here</h3><div class="chips">${ideas.map((x) =>
       `<button class="chip add" data-act="takeIdea" data-spot="${esc(x.spot)}" data-item="${esc(x.item)}">+ ${esc(x.item)}</button>`).join('')}</div>` : ''}
     <form class="inline" data-newspot="1"><input placeholder="New spot, like 'Top drawer'" aria-label="New spot"><button class="btn small">Add spot</button></form>
+    <button class="btn small copy" data-act="duplicate">Duplicate</button>
     <details ${keep('type')}><summary>Type and delete</summary>
       <label class="field">Type<select data-change="type">${TYPE_LIST.map(([k, t]) =>
         `<option value="${k}" ${k === f.type ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
@@ -127,7 +138,7 @@ export function render(ui) {
     <label class="field">Room name<input value="${esc(r.name)}" data-change="roomName"></label>
     <h3>Room size</h3>
     ${sizeButtons('roomSize', roomSize(r), 'Room size')}
-    <p class="muted small">A rough match is fine. Furniture moves to fit.</p>
+    <p class="muted small">${ui.roomNote || 'A rough match is fine. Furniture moves to fit.'}</p>
     <details ${keep('roomExact')}><summary>Custom size: ${showDims(r.w, r.d)}</summary><div class="stack">
       ${stepper('Width', r.w, 'roomDim', 'w')}${stepper('Depth', r.d, 'roomDim', 'd')}</div></details>
     ${state.rooms.length > 1 ? `<button class="btn small danger" data-act="delRoom">Delete this room</button>` : ''}
@@ -236,9 +247,11 @@ function mountPlan(root, ui) {
     if (!drag.moved) return;
     if (drag.wall) {
       const size = (v) => Math.max(100, Math.min(1500, Math.round(v / 5) * 5));
-      drag.w = drag.wall === 'e' ? size(r.w + dx) : r.w; drag.d = drag.wall === 's' ? size(r.d + dy) : r.d;
+      drag.min ||= fitRoom(r, state.furniture.filter((x) => x.roomId === r.id), ...(drag.wall === 'e' ? [100, r.d] : [r.w, 100]));
+      drag.w = drag.wall === 'e' ? Math.max(drag.min[0], size(r.w + dx)) : r.w; drag.d = drag.wall === 's' ? Math.max(drag.min[1], size(r.d + dy)) : r.d;
       plan.style.width = drag.w / drag.k + 'px'; plan.style.height = drag.d / drag.k + 'px';
-      say(showDims(drag.w, drag.d));
+      const stuck = drag.wall === 'e' ? drag.w === drag.min[0] : drag.d === drag.min[1];
+      say(showDims(drag.w, drag.d) + (stuck ? ' · as small as the furniture allows' : ''));
       return;
     }
     const f = { ...drag.start };
@@ -265,7 +278,7 @@ function mountPlan(root, ui) {
     if (d.next) update((s) => {
       const f = s.furniture.find((x) => x.id === d.id);
       Object.assign(f, { x: d.next.x, y: d.next.y, w: d.next.w, d: d.next.d });
-      if (isDoor(f)) snapDoor(f, r);
+      if (isDoor(f)) snapDoor(f, r); else liftAll(s.furniture);
     });
     setUi({ sel: d.id, found: null });
   };
@@ -277,12 +290,27 @@ function withSel(fn) {
   update((s) => { const f = s.furniture.find((x) => x.id === UI.sel); if (f) fn(f, s); });
 }
 
+// Raised pieces go up if something now stands in their way.
+function liftAll(furniture) {
+  const r = room(UI), pieces = furniture.filter((f) => f.roomId === r.id);
+  pieces.filter((f) => f.up).sort((a, b) => a.up - b.up).forEach((f) => lift(f, pieces, r));
+}
+// Changes the selected piece, then makes sure the room and what hangs above still fit.
+function reshape(fn) {
+  withSel((f, s) => {
+    const r = room(UI), pieces = s.furniture.filter((x) => x.roomId === r.id);
+    fn(f, r, pieces);
+    growRoom(r, pieces);
+    liftAll(pieces);
+  });
+}
+
 // "Width" is always side to side when you stand in front of the piece, however it is turned.
-const sideKey = (f, k) => (k !== 'h' && isSideways(f) ? (k === 'w' ? 'd' : 'w') : k);
+const sideKey = (f, k) => ((k === 'w' || k === 'd') && isSideways(f) ? (k === 'w' ? 'd' : 'w') : k);
 const stepped = (cm, el) => fromUnit(toUnit(cm) + el.dataset.by * STEP());
 function setSide(f, k, cm) {
   if (!(cm > 0)) return;
-  const r = room(UI), key = sideKey(f, k), before = f[key], max = key === 'w' ? r.w : key === 'd' ? r.d : 300;
+  const r = room(UI), key = sideKey(f, k), before = f[key], max = key === 'w' ? r.w : key === 'd' ? r.d : key === 'up' ? 240 : 300;
   f[key] = Math.max(5, Math.min(max, cm));
   if (key === 'w') f.x = Math.round(f.x + (before - f.w) / 2);
   if (key === 'd') f.y = Math.round(f.y + (before - f.d) / 2);
@@ -290,7 +318,13 @@ function setSide(f, k, cm) {
 }
 function setRoomSide(k, cm) {
   if (!(cm > 0)) return;
-  withRoom((r, pieces) => setRoomDims(r, pieces, ...['w', 'd'].map((x) => (x === k ? Math.max(100, Math.min(1500, cm)) : r[x]))));
+  sizeRoom((r, pieces) => setRoomDims(r, pieces, ...['w', 'd'].map((x) => (x === k ? Math.max(100, Math.min(1500, cm)) : r[x]))));
+}
+// `fn` says whether the room got the size that was asked for.
+function sizeRoom(fn) {
+  let ok = true;
+  withRoom((r, pieces) => { ok = fn(r, pieces); });
+  setUi({ roomNote: ok ? null : 'This is as small as the furniture allows. Remove or shrink a piece to go smaller.' });
 }
 function withRoom(fn) {
   update((s) => { const r = room(UI); fn(r, s.furniture.filter((f) => f.roomId === r.id)); });
@@ -298,7 +332,7 @@ function withRoom(fn) {
 
 export const actions = {
   reload() { location.reload(); },
-  room(el) { setUi({ roomId: el.dataset.id, sel: null, found: null }); },
+  room(el) { setUi({ roomId: el.dataset.id, sel: null, found: null, roomNote: null }); },
   mode(el) { setUi({ mode: el.dataset.mode }); },
   ...loadSetupActions,
   ...lookActions,
@@ -337,15 +371,33 @@ export const actions = {
   roomName(el) { const r = room(UI); update(() => { r.name = el.value.trim() || r.name; }); },
   roomDim(el) { setRoomSide(el.dataset.k, fromUnit(+el.value)); },
   roomDimStep(el) { setRoomSide(el.dataset.k, stepped(room(UI)[el.dataset.k], el)); },
-  roomSize(el) { withRoom((r, pieces) => resizeRoom(r, pieces, el.dataset.size)); },
-  pieceSize(el) { withSel((f) => resizePiece(f, el.dataset.size, room(UI))); },
+  roomSize(el) { sizeRoom((r, pieces) => resizeRoom(r, pieces, el.dataset.size)); },
+  pieceSize(el) { reshape((f, r) => resizePiece(f, el.dataset.size, r)); },
+  level(el) { reshape((f, r, pieces) => { if (!!f.up !== !!el.dataset.up) (el.dataset.up ? raise : lower)(f, pieces, r); }); },
+  pickPiece(el) { setUi({ sel: el.dataset.id, found: null }); },
+  duplicate() {
+    const r = room(UI), id = newId('f');
+    update((s) => {
+      const f = s.furniture.find((x) => x.id === UI.sel), pieces = s.furniture.filter((x) => x.roomId === r.id);
+      const base = f.name.replace(/ \d+$/, '');
+      let n = 2;
+      while (pieces.some((x) => x.name === `${base} ${n}`)) n++;
+      // The spots come along empty, because the items themselves are still in the first one.
+      const copy = { ...f, id, name: `${base} ${n}`, spots: f.spots.map((sp) => ({ name: sp.name, items: [] })) };
+      settle(copy, pieces, r);
+      if (copy.x === f.x && copy.y === f.y) { copy.x += 15; copy.y += 15; keepInside(copy, r); } // no free floor
+      s.furniture.push(copy);
+    });
+    setUi({ sel: id, found: null });
+  },
   takeIdea(el) { update((s) => giveHome(s, UI.sel, el.dataset.spot, el.dataset.item)); },
   addPiece() {
     const type = document.getElementById('newType').value, t = FURNITURE_TYPES[type], r = room(UI), id = newId('f');
-    const f = { id, roomId: r.id, type, name: t.label, x: (r.w - t.w) / 2, y: (r.d - t.d) / 2, w: t.w, d: t.d, h: t.h, spots: [] };
+    const f = { id, roomId: r.id, type, name: t.label, x: (r.w - t.w) / 2, y: (r.d - t.d) / 2, w: t.w, d: t.d, h: t.h, ...(t.up ? { up: t.up } : {}), spots: [] };
+    growRoom(r, [...state.furniture.filter((x) => x.roomId === r.id), f]);
     keepInside(f, r);
     if (isDoor(f)) { f.y = r.d; snapDoor(f, r); } // new doors start on the bottom wall
-    update((s) => { settle(f, s.furniture.filter((x) => x.roomId === r.id), r); s.furniture.push(f); });
+    update((s) => { settle(f, s.furniture.filter((x) => x.roomId === r.id), r); s.furniture.push(f); if (!isDoor(f)) liftAll(s.furniture); });
     setUi({ sel: id, mode: '2d' });
   },
   rename(el) { withSel((f) => { f.name = el.value.trim() || f.name; }); },
@@ -353,10 +405,13 @@ export const actions = {
   spotName(el) { withSel((f) => { f.spots[+el.dataset.i].name = el.value.trim() || f.spots[+el.dataset.i].name; }); },
   delSpot(el) { withSel((f) => { f.spots.splice(+el.dataset.i, 1); }); },
   delItem(el) { withSel((f) => { f.spots[+el.dataset.i].items.splice(+el.dataset.j, 1); }); },
-  dim(el) { withSel((f) => setSide(f, el.dataset.k, fromUnit(+el.value))); },
-  dimStep(el) { withSel((f) => setSide(f, el.dataset.k, stepped(f[sideKey(f, el.dataset.k)], el))); },
-  type(el) { withSel((f) => { f.type = el.value; if (isDoor(f)) snapDoor(f, room(UI)); }); },
-  rotate(el) { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id), +el.dataset.by); }); },
+  dim(el) { reshape((f) => setSide(f, el.dataset.k, fromUnit(+el.value))); },
+  dimStep(el) { reshape((f) => setSide(f, el.dataset.k, stepped(f[sideKey(f, el.dataset.k)], el))); },
+  type(el) { reshape((f, r) => {
+    const t = FURNITURE_TYPES[f.type = el.value];
+    if (isDoor(f)) { delete f.up; snapDoor(f, r); } else if (t.up && !f.up) { f.up = t.up; f.h = t.h; }
+  }); },
+  rotate(el) { reshape((f, r, pieces) => turn(f, r, pieces, +el.dataset.by)); },
   delete() {
     const f = state.furniture.find((x) => x.id === UI.sel);
     if (!f || !confirm(`Delete ${f.name}?`)) return;

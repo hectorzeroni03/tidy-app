@@ -123,6 +123,22 @@ const MODELS = {
       }
     }
   },
+  wallshelf(k, c, w, h, d) {
+    k.box(c, w, 0.03, d, 0, 0, 0, 0.006);
+    for (const x of [-1, 1]) { k.box(DARK, 0.02, 0.13, 0.02, x * w * 0.38, -0.13, -d / 2 + 0.012, 0.004); k.box(DARK, 0.02, 0.02, d * 0.8, x * w * 0.38, -0.02, -d * 0.08, 0.004); }
+    const n = Math.max(2, Math.round(w / 0.4)), tall = Math.max(0.08, h - 0.05);
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + w * (i + 0.5) / n, bw = Math.min(0.32, w / n * 0.8);
+      if (i % 2) for (let j = 0; j < 3; j++) k.box(['#7C9CC9', '#EDE6D8', '#9CC7AE'][j], bw, 0.05, d * 0.75, x, 0.03 + j * 0.052, 0, 0.02);
+      else { k.box('#D8C7A0', bw, tall * 0.75, d * 0.8, x, 0.03, 0, 0.012); k.box('#C4B083', bw + 0.015, tall * 0.18, d * 0.84, x, 0.03 + tall * 0.7, 0, 0.012); }
+    }
+  },
+  ottoman(k, c, w, h, d) {
+    legs(k, '#6E563F', w * 0.92, 0.09, d * 0.92, 0.04);
+    k.box(c, w, h * 0.55, d, 0, 0.07, 0, 0.04);
+    k.box(shade(c, 0.16), w * 1.01, h - 0.07 - h * 0.5, d * 1.01, 0, 0.07 + h * 0.5, 0, 0.055);
+    k.cyl(shade(c, -0.2), 0.018, 0.018, 0.012, 0, h - 0.006, 0);
+  },
   nightstand(k, c, w, h, d) {
     legs(k, shade(c, -0.3), w, 0.14, d, 0.035);
     k.box(c, w, h - 0.12, d - 0.02, 0, 0.12, -0.01);

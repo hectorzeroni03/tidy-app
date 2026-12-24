@@ -151,3 +151,6 @@ figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .chip i { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; border: 1px solid rgba(30,42,36,.25); vertical-align: -1px; }
 [role=group] + .field { margin-top: 12px; }
 .update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); width: min(calc(100% - 32px), 528px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: var(--ink); color: #fff; font-weight: 600; font-size: 14px; box-shadow: 0 6px 20px rgba(30,42,36,.3); z-index: 11; }
+/* levels */
+.piece.raised { border: 2px dashed rgba(30,42,36,.6); opacity: .82; } .piece.raised.sel { opacity: 1; }
+.level { margin-top: 10px; } .btn.copy { margin-top: 14px; }
