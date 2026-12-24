@@ -1,5 +1,5 @@
 // Offline support: cache the app files, update in the background.
-const CACHE = 'tidy-v3';
+const CACHE = 'tidy-v4';
 const FILES = ['./', 'index.html', 'setup.html', 'css/app.css', 'manifest.webmanifest', 'js/app.js', 'js/store.js', 'js/photos.js', 'js/util.js',
   'js/templates.js', 'js/facing.js', 'js/furniture-models.js', 'js/clutter.js', 'js/layout.js', 'js/suggest.js', 'js/share.js', 'js/setup.js', 'js/views/load-setup.js',
   'js/three-view.js', 'js/views/tonight.js', 'js/views/progress.js', 'js/views/find.js', 'js/views/space.js', 'js/views/settings.js',

@@ -7,7 +7,7 @@ import { model } from './furniture-models.js';
 
 const CM = 0.01; // 1 unit = 1 m
 let renderer, scene, camera, controls, group, host, onPick, raf, lastRoomId;
-const pickables = [];
+const pickables = [], faders = [];
 
 function init() {
   renderer = new WebGLRenderer({ antialias: true, alpha: false });
@@ -37,7 +37,8 @@ function init() {
     const r = renderer.domElement.getBoundingClientRect();
     v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, camera);
-    const hit = ray.intersectObjects(pickables, false)[0];
+    const hits = ray.intersectObjects(pickables, false);
+    const hit = hits.find((x) => !x.object.userData.door) || hits[0]; // a door in front never blocks the furniture behind it
     onPick && onPick(hit ? hit.object.userData.id : null);
   });
   new ResizeObserver(size).observe(renderer.domElement);
@@ -69,30 +70,38 @@ function label(name, messy) {
 
 function build(room, furniture, sel, messy) {
   if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
-  group = new Group(); pickables.length = 0;
+  group = new Group(); pickables.length = 0; faders.length = 0;
   const W = room.w * CM, D = room.d * CM;
   const floor = new Mesh(new PlaneGeometry(W, D), new MeshStandardMaterial({ color: '#E2D5BE', roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); floor.receiveShadow = true;
   group.add(floor);
-  const wallMat = new MeshStandardMaterial({ color: '#F3EFE7', side: DoubleSide, transparent: true, opacity: 0.85 });
   const wallH = 1.1;
-  const back = new Mesh(new PlaneGeometry(W, wallH), wallMat); back.position.set(W / 2, wallH / 2, 0); group.add(back);
-  const left = new Mesh(new PlaneGeometry(D, wallH), wallMat); left.rotation.y = Math.PI / 2; left.position.set(0, wallH / 2, D / 2); group.add(left);
+  // Walls in plan order: top, right, bottom, left. `out` points away from the room.
+  const walls = [[W, W / 2, 0, 0, [0, -1]], [D, W, D / 2, Math.PI / 2, [1, 0]], [W, W / 2, D, 0, [0, 1]], [D, 0, D / 2, Math.PI / 2, [-1, 0]]];
+  for (const [len, x, z, turn, out] of walls) {
+    const wall = new Mesh(new PlaneGeometry(len, wallH), new MeshStandardMaterial({ color: '#F3EFE7', side: DoubleSide, transparent: true }));
+    wall.rotation.y = turn; wall.position.set(x, wallH / 2, z);
+    group.add(wall);
+    faders.push({ meshes: [wall], x, z, out, solid: 0.85, faded: 0.08 });
+  }
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
     const w = f.w * CM, d = f.d * CM;
-    const h = ['hook', 'door'].includes(f.type) ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
+    const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
     const dir = facing(f, room, furniture), sideways = dir % 2 === 1;
     const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, { tint: f.id === sel ? '#F0A030' : null, name: f.name, messy: !!messy[f.id] });
     piece.rotation.y = -dir * Math.PI / 2;
     piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
     group.add(piece);
-    // Doors on the two walls that are left open would block the view, so they are see-through.
-    if (f.type === 'door' && (dir === 1 || dir === 2)) piece.traverse((o) => { if (o.material) Object.assign(o.material, { transparent: true, opacity: 0.45 }); });
+    if (f.type === 'door') {
+      const meshes = [];
+      piece.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      faders.push({ meshes, x: piece.position.x, z: piece.position.z, out: walls[dir][4], solid: 1, faded: 0.22 });
+    }
     const box = new Box3().setFromObject(piece), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3());
     // An invisible box around the piece makes thin parts, like table legs, easy to tap.
     const hit = new Mesh(new BoxGeometry(size.x, size.y, size.z), new MeshBasicMaterial({ visible: false }));
-    hit.position.copy(mid); hit.userData.id = f.id;
+    hit.position.copy(mid); hit.userData.id = f.id; hit.userData.door = f.type === 'door';
     group.add(hit); pickables.push(hit);
     const tag = label(f.name, !!messy[f.id]);
     tag.position.set(mid.x, box.max.y + 0.12, mid.z);
@@ -108,7 +117,23 @@ function build(room, furniture, sel, messy) {
   }
 }
 
-function loop() { raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); }
+// Walls and doors between the camera and the room turn see-through, so they never hide the furniture.
+function fade() {
+  for (const f of faders) {
+    const near = (camera.position.x - f.x) * f.out[0] + (camera.position.z - f.z) * f.out[1] > 0;
+    if (f.near === near) continue;
+    f.near = near;
+    for (const m of f.meshes) {
+      const opacity = near ? f.faded : f.solid, clear = opacity < 1;
+      if (m.material.transparent !== clear) { m.material.transparent = clear; m.material.needsUpdate = true; }
+      m.material.opacity = opacity;
+      m.material.depthWrite = !near;
+      if (f.solid === 1) m.castShadow = !near;
+    }
+  }
+}
+
+function loop() { raf = requestAnimationFrame(loop); controls.update(); fade(); renderer.render(scene, camera); }
 
 export function show(el, room, furniture, sel, messy, pick) {
   if (!renderer) init();
