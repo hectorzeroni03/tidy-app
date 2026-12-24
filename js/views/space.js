@@ -153,7 +153,7 @@ export async function mount(root, ui) {
       (id) => setUi({ sel: id, found: null }), ui.found, decor());
   } catch (err) {
     console.error(err);
-    host.innerHTML = '<p class="muted center">The 3D view could not load on this device. Use the 2D plan instead.</p>';
+    host.innerHTML = '<div class="center"><p class="muted">The 3D view could not load.</p><button class="btn" data-act="reload">Try again</button><p class="muted small">If it keeps happening, use the 2D plan.</p></div>';
   }
 }
 export function unmount() { three && three.hide(); }
@@ -297,6 +297,7 @@ function withRoom(fn) {
 }
 
 export const actions = {
+  reload() { location.reload(); },
   room(el) { setUi({ roomId: el.dataset.id, sel: null, found: null }); },
   mode(el) { setUi({ mode: el.dataset.mode }); },
   ...loadSetupActions,
