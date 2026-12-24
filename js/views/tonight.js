@@ -1,6 +1,7 @@
 import { state, update, dayKey, streak, topType, toggleLog, todayChecks, CLEAN_TYPES } from '../store.js';
 import { esc, plural, DAYS, fmtDate } from '../util.js';
 import { go, setUi } from '../app.js';
+import { stepPieces } from '../reset.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
 
 export function heatmap(ui) {
@@ -40,7 +41,10 @@ export function render(ui) {
   const count = spots.filter((r) => done[r.id]).length;
   const all = spots.length > 0 && count === spots.length;
   const todayLog = state.log[dayKey()] || [];
-  const messy = state.furniture.filter((f) => state.messy[f.id]);
+  // Messy pieces that a step still to do will clear are shown on that step. The rest get their own list.
+  const willClear = (r) => (done[r.id] ? [] : stepPieces(r).filter((f) => state.messy[f.id]));
+  const covered = new Set(spots.flatMap(willClear));
+  const messy = state.furniture.filter((f) => state.messy[f.id] && !covered.has(f));
   const isDropDay = new Date().getDay() === state.dropDay;
   const s = streak();
   const unlocked = state.rewards.find((r) => r.days === s && !state.seenRewards.includes(r.id + ':' + dayKey()));
@@ -57,14 +61,14 @@ export function render(ui) {
     <div class="row-between"><h2>Tonight's reset</h2><span class="muted">${count} of ${spots.length}</span></div>
     <div class="stack">
     ${spots.map((r) => `<button class="check ${done[r.id] ? 'done' : ''}" data-act="check" data-id="${r.id}" aria-pressed="${!!done[r.id]}">
-        <span class="dot"></span><span><strong>${esc(r.title)}</strong><small>${esc(r.steps)}</small></span></button>`).join('')}
+        <span class="dot"></span><span><strong>${esc(r.title)}</strong><small>${esc(r.steps)}</small>${willClear(r).length ? '<em class="mess-tag">Messy now. Checking this off clears it.</em>' : ''}</span></button>`).join('')}
     ${spots.length ? '' : '<p class="muted">No reset spots yet. Add some in Settings.</p>'}
     </div>
     ${all ? '<div class="done-banner">Done for tonight. Today\'s square is filled in.</div>' : ''}
   </section>
-  ${messy.length ? `<section class="card warn"><h2>Marked messy</h2><div class="chips">${messy.map((f) =>
-    `<button class="chip" data-act="showMessy" data-id="${f.id}">${esc(f.name)}</button>`).join('')}</div>
-    <p class="muted small">Tidy these too, then clear the mark in My space.</p></section>` : ''}
+  ${messy.length ? `<section class="card warn"><h2>Also messy</h2><p class="muted small">Extra, if you have the energy. These don't count toward tonight's reset.</p>
+    <div class="stack">${messy.map((f) => `<div class="row-between"><button class="link" data-act="showMessy" data-id="${f.id}">${esc(f.name)}</button>
+      <button class="btn small" data-act="tidied" data-id="${f.id}" aria-label="${esc(f.name)} is tidy now">Mark tidy</button></div>`).join('')}</div></section>` : ''}
   <section class="card">
     <h2>Did something else today?</h2>
     <div class="chips">${CLEAN_TYPES.filter((c) => c.id !== 'reset').map((c) =>
@@ -83,6 +87,15 @@ export const actions = {
     update((s) => {
       if (s.checks.day !== today) s.checks = { day: today, done: {} };
       s.checks.done[id] = !s.checks.done[id];
+      // Checking a step clears the mess on its furniture. Unchecking it, after a wrong tap, puts the mess back.
+      const cleared = (s.checks.cleared ||= {});
+      if (s.checks.done[id]) {
+        cleared[id] = stepPieces(s.resetSpots.find((r) => r.id === id)).map((f) => f.id).filter((f) => s.messy[f]);
+        cleared[id].forEach((f) => delete s.messy[f]);
+      } else {
+        (cleared[id] || []).forEach((f) => { if (s.furniture.some((x) => x.id === f)) s.messy[f] = true; });
+        delete cleared[id];
+      }
       const all = s.resetSpots.every((r) => s.checks.done[r.id]);
       const list = s.log[today] ? [...s.log[today]] : [];
       const has = list.includes('reset');
@@ -94,6 +107,7 @@ export const actions = {
   log(el) { toggleLog(el.dataset.type); },
   day(el, e) { setUi({ dayDetail: e && el.dataset.day }); },
   seen(el) { update((s) => s.seenRewards.push(el.dataset.id + ':' + dayKey())); },
+  tidied(el) { update((s) => { delete s.messy[el.dataset.id]; }); },
   showMessy(el) {
     const f = state.furniture.find((x) => x.id === el.dataset.id);
     go('space', { roomId: f.roomId, sel: f.id });

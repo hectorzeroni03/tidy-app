@@ -144,3 +144,4 @@ figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .piece.found { outline: 4px solid #E8590C; outline-offset: 2px; z-index: 2; animation: found 1s ease-in-out 3; } .spot.found { outline: 2px solid #E8590C; }
 @keyframes found { 50% { outline-offset: 7px; } }
 @media (prefers-reduced-motion: reduce) { .piece.found { animation: none; } }
+.mess-tag { display: block; font-style: normal; font-size: 13px; font-weight: 600; color: var(--warn); margin-top: 4px; }
