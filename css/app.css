@@ -77,8 +77,6 @@ a.btn { text-decoration: none; }
 .spot { background: var(--bg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .spot-name { font-weight: 600; border-color: transparent; background: transparent; padding: 0 6px; min-height: 36px; }
 form.inline { display: flex; gap: 6px; } form.inline input { min-height: 38px; font-size: 15px; }
-.reward-edit input[type=number] { width: 72px; flex: none; }
-.reward-edit input:not([type]) { flex: 1; width: auto; }
 
 /* progress */
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -144,3 +142,11 @@ figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .piece.found { outline: 4px solid #E8590C; outline-offset: 2px; z-index: 2; animation: found 1s ease-in-out 3; } .spot.found { outline: 2px solid #E8590C; }
 @keyframes found { 50% { outline-offset: 7px; } }
 @media (prefers-reduced-motion: reduce) { .piece.found { animation: none; } }
+.mess-tag { display: block; font-style: normal; font-size: 13px; font-weight: 600; color: var(--warn); margin-top: 4px; }
+
+/* rewards */
+.reward .icon { font-size: 26px; width: 40px; text-align: center; flex: none; } .reward > div { flex: 1; } .reward > span:last-child { white-space: nowrap; }
+.reward.locked .icon { filter: grayscale(1); opacity: .5; } .reward.locked > span:last-child { color: var(--muted); }
+.reward-more { padding: 0 12px 8px; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; border: 1px solid rgba(30,42,36,.25); vertical-align: -1px; }
+[role=group] + .field { margin-top: 12px; }

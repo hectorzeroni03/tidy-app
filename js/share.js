@@ -15,10 +15,11 @@ const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob
 
 // Only the rooms, furniture and reset spots are shared. Streaks, photos and rewards never leave the device.
 export async function makeCode() {
+  const order = state.rooms.flatMap((r) => state.furniture.filter((f) => f.roomId === r.id)).map((f) => f.id);
   const data = {
     r: state.rooms.map((r) => [r.name, r.w, r.d, state.furniture.filter((f) => f.roomId === r.id)
       .map((f) => [f.type, f.name, f.x, f.y, f.w, f.d, f.h, f.spots.map((s) => [s.name, s.items]), ...(Number.isInteger(f.dir) ? [f.dir + (f.diag ? 4 : 0)] : [])])]),
-    t: state.resetSpots.map((s) => [s.title, s.steps]),
+    t: state.resetSpots.map((s) => [s.title, s.steps, ...(s.piece === 'none' ? [-1] : order.includes(s.piece) ? [order.indexOf(s.piece)] : [])]),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   // The first character says how it is packed: 1 = compressed, 0 = plain (older browsers).
@@ -64,7 +65,12 @@ export async function readCode(text) {
     return room;
   });
   if (!rooms.length) throw new Error('no rooms');
-  const resetSpots = arr(data.t, 50).map(([title, steps]) => ({ id: id('r'), title: str(title), steps: str(steps, 500) }));
+  const resetSpots = arr(data.t, 50).map(([title, steps, piece]) => {
+    const spot = { id: id('r'), title: str(title), steps: str(steps, 500) };
+    if (piece === -1) spot.piece = 'none';
+    else if (piece !== undefined && furniture[piece]) spot.piece = furniture[piece].id;
+    return spot;
+  });
   return { rooms, furniture, resetSpots };
 }
 

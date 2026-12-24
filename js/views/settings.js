@@ -1,6 +1,17 @@
 import { state, update, replaceAll, newId } from '../store.js';
 import { esc, DAYS } from '../util.js';
+import { stepPieces } from '../reset.js';
 import { unit } from '../units.js';
+
+// Which furniture a reset spot clears. "Automatic" goes by the names, and says what it found.
+function pieceSelect(r, i) {
+  const auto = stepPieces({ ...r, piece: undefined })[0];
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === (r.piece || '') ? 'selected' : ''}>${esc(label)}</option>`;
+  return `<label class="field small">Clears the mess on<select data-change="spotPiece" data-i="${i}">
+    ${opt('', auto ? `${auto.name} (matched by name)` : 'Nothing matched by name')}
+    ${state.rooms.map((room) => `<optgroup label="${esc(room.name)}">${state.furniture.filter((f) => f.roomId === room.id && f.type !== 'door').map((f) => opt(f.id, f.name)).join('')}</optgroup>`).join('')}
+    ${opt('none', 'Nothing')}</select></label>`;
+}
 
 export function render() {
   return `<header class="page-head"><h1>Settings</h1></header>
@@ -14,18 +25,9 @@ export function render() {
       <div class="row-between"><input class="spot-name" value="${esc(r.title)}" data-change="spotTitle" data-i="${i}" aria-label="Spot name">
         <button class="link danger" data-act="delSpot" data-i="${i}">Remove</button></div>
       <textarea rows="2" data-change="spotSteps" data-i="${i}" aria-label="What to do at ${esc(r.title)}">${esc(r.steps)}</textarea>
+      ${pieceSelect(r, i)}
     </div>`).join('')}</div>
     <button class="btn small" data-act="addSpot">Add a spot</button>
-  </section>
-  <section class="card">
-    <h2>Rewards</h2>
-    <p class="muted small">Stanley can fill these in with real rewards.</p>
-    <div class="stack">${state.rewards.map((r, i) => `<div class="row reward-edit">
-      <input type="number" min="1" value="${r.days}" data-change="rDays" data-i="${i}" aria-label="Streak days">
-      <span class="muted">days:</span>
-      <input value="${esc(r.name)}" data-change="rName" data-i="${i}" aria-label="Reward">
-      <button class="link danger" data-act="delReward" data-i="${i}" aria-label="Remove reward">×</button></div>`).join('')}</div>
-    <button class="btn small" data-act="addReward">Add a reward</button>
   </section>
   <section class="card">
     <label class="field">Drop basket day<select data-change="dropDay">${DAYS.map((d, i) => `<option value="${i}" ${i === state.dropDay ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
@@ -56,12 +58,9 @@ export const actions = {
   goal(el) { update((s) => { s.goal = el.value.trim() || s.goal; }); },
   spotTitle(el) { update((s) => { s.resetSpots[at(el)].title = el.value.trim() || s.resetSpots[at(el)].title; }); },
   spotSteps(el) { update((s) => { s.resetSpots[at(el)].steps = el.value.trim(); }); },
+  spotPiece(el) { update((s) => { if (el.value) s.resetSpots[at(el)].piece = el.value; else delete s.resetSpots[at(el)].piece; }); },
   delSpot(el) { update((s) => { s.resetSpots.splice(at(el), 1); }); },
   addSpot() { update((s) => s.resetSpots.push({ id: newId('r'), title: 'New spot', steps: 'What goes where' })); },
-  rDays(el) { update((s) => { s.rewards[at(el)].days = Math.max(1, +el.value || 1); }); },
-  rName(el) { update((s) => { s.rewards[at(el)].name = el.value.trim() || s.rewards[at(el)].name; }); },
-  delReward(el) { update((s) => { s.rewards.splice(at(el), 1); }); },
-  addReward() { update((s) => s.rewards.push({ id: newId('w'), days: 60, name: 'New reward' })); },
   units(el) { update((s) => { s.units = el.value; }); },
   dropDay(el) { update((s) => { s.dropDay = +el.value; }); },
   export() {

@@ -1,7 +1,9 @@
-import { state, update, streak, dayKey, newId, CLEAN_TYPES } from '../store.js';
+import { state, update, streak, bestStreak, dayKey, newId, CLEAN_TYPES } from '../store.js';
 import { putPhoto, deletePhoto, shrink, photoUrl } from '../photos.js';
 import { esc, plural, fmtDate } from '../util.js';
-import { setUi } from '../app.js';
+import { REWARDS, has, shown, preview } from '../rewards.js';
+import { choices, lookActions } from './decorate.js';
+import { go, setUi } from '../app.js';
 
 function areas() {
   const names = new Set(state.photos.map((p) => p.spot));
@@ -11,19 +13,9 @@ function areas() {
 
 export function render(ui) {
   const s = streak();
-  const rewards = [...state.rewards].sort((a, b) => a.days - b.days);
   const now = new Date(), monthPrefix = dayKey(now).slice(0, 7);
   const counts = CLEAN_TYPES.map((c) => ({ ...c, n: Object.entries(state.log).filter(([k, v]) => k.startsWith(monthPrefix) && v.includes(c.id)).length }));
-  const best = (() => { // longest streak ever
-    const days = Object.keys(state.log).filter((k) => state.log[k].length).sort();
-    let bestRun = 0, run = 0, prev = null;
-    for (const k of days) {
-      const d = new Date(k + 'T00:00');
-      run = prev && (d - prev) / 864e5 === 1 ? run + 1 : 1;
-      bestRun = Math.max(bestRun, run); prev = d;
-    }
-    return bestRun;
-  })();
+  const best = bestStreak();
   const area = ui.photoArea || areas()[0];
   const shots = state.photos.filter((p) => p.spot === area).sort((a, b) => a.date.localeCompare(b.date));
   return `
@@ -38,10 +30,11 @@ export function render(ui) {
   </section>
   <section class="card">
     <h2>Rewards</h2>
-    <div class="stack">${rewards.map((r) => `<div class="reward ${s >= r.days ? 'got' : ''}">
-      <div><strong>${esc(r.name)}</strong><small>${r.days}-day streak</small></div>
-      <span>${s >= r.days ? 'Unlocked' : plural(r.days - s, 'day', 'days') + ' to go'}</span></div>`).join('')}</div>
-    <p class="muted small">Edit rewards in Settings.</p>
+    <p class="muted small">${preview ? 'Preview: everything shows as unlocked. Your real streak has not changed.' : 'Each one unlocks when your streak gets there. What you unlock is yours, even if you miss a night.'}</p>
+    <div class="stack">${REWARDS.map(shown).map((r) => { const got = has(r.id); return `<div class="reward ${got ? 'got' : 'locked'}">
+      <span class="icon" aria-hidden="true">${r.icon}</span><div><strong>${r.name}</strong><small>${r.text}</small></div>
+      ${!got ? `<span>${plural(r.days - s, 'day', 'days')} to go</span>` : r.id === 'calm' ? '<span>Unlocked</span>' : `<button class="link" data-act="seeReward" aria-label="See it: ${r.name}">See it</button>`}</div>
+      ${got && r.id === 'calm' ? `<div class="reward-more">${choices('colors')}</div>` : ''}`; }).join('')}</div>
   </section>
   <section class="card">
     <h2>Before and after</h2>
@@ -68,6 +61,8 @@ export function mount(root) {
 }
 
 export const actions = {
+  ...lookActions,
+  seeReward() { go('space', { mode: '3d', sel: null, found: null }); },
   area(el) { setUi({ photoArea: el.dataset.area }); },
   async addPhoto(el) {
     const file = el.files && el.files[0];

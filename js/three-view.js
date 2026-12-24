@@ -1,11 +1,15 @@
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Mesh, BoxGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshBasicMaterial, Group, Raycaster, Vector2, CanvasTexture, Sprite, SpriteMaterial,
-  DoubleSide, SRGBColorSpace, OrbitControls, Box3, Vector3 } from '../vendor/three-bundle.js';
+  DoubleSide, SRGBColorSpace, PointLight, OrbitControls, Box3, Vector3 } from '../vendor/three-bundle.js';
 import { FURNITURE_TYPES } from './store.js';
 import { facing } from './facing.js';
 import { model } from './furniture-models.js';
+import { overlaps, isDoor } from './layout.js';
+import { blockers, findSpot, plant, pet, vacuum, trophyShelf, rug, stringLights, floorLamp, nightWindow } from './decor.js';
 
 const CM = 0.01; // 1 unit = 1 m
+let hemi, sun, movers = [], vacuumAt = null;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 let renderer, scene, camera, controls, group, host, onPick, raf, lastView;
 const pickables = [], faders = [];
 
@@ -17,8 +21,9 @@ function init() {
   scene = new Scene();
   scene.background = new Color('#E9EEE8');
   camera = new PerspectiveCamera(45, 1, 0.05, 100);
-  scene.add(new HemisphereLight('#ffffff', '#c9bfae', 1.6));
-  const sun = new DirectionalLight('#ffffff', 1.6);
+  hemi = new HemisphereLight('#ffffff', '#c9bfae', 1.6);
+  scene.add(hemi);
+  sun = new DirectionalLight('#ffffff', 1.6);
   sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
   scene.add(sun);
@@ -79,21 +84,126 @@ function outline(size, mid) {
   return g;
 }
 
-function build(room, furniture, sel, messy, found) {
-  if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
-  group = new Group(); pickables.length = 0; faders.length = 0;
+// ----- what a streak unlocked (see rewards.js) -----
+function decorate(room, furniture, messy, deco, W, D) {
+  const taken = blockers(room, furniture), cx = room.w / 2, cy = room.d / 2;
+  const toWall = (x, y) => Math.min(x, room.w - x) + Math.min(y, room.d - y); // lowest in the corners
+  // The camera starts at the bottom right of the plan, so count what stands between a spot and that corner.
+  const hidden = (x, y) => [35, 60, 85, 110].filter((r) => furniture.some((f) => f.h > 35 && !isDoor(f) && overlaps({ x: x + r * 0.58 - 15, y: y + r * 0.81 - 15, w: 30, d: 30 }, f))).length;
+  const back = (x, y) => toWall(x, y) + (x + y) * 0.2;
+  const put = (g, spot, turn = 0) => { g.rotation.y = turn; g.position.set((spot.x + spot.w / 2) * CM, 0, (spot.y + spot.d / 2) * CM); group.add(g); taken.push(spot); return g; };
+  const warm = (x, y, z, power, reach) => { const l = new PointLight('#FFC173', power, reach, 1.6); l.position.set(x, y, z); group.add(l); };
+
+  if (deco.rug) { const g = rug(deco.rug, W, D); g.position.set(W / 2, 0.001, D / 2); group.add(g); }
+  if (deco.pet) {
+    const spot = findSpot(room, taken, 62, 62, (x, y) => Math.hypot(x - cx, y - cy) + hidden(x, y) * 60), asleep = !furniture.some((f) => messy[f.id]);
+    if (spot) {
+      const p = pet(deco.pet.kind, asleep);
+      put(p.g, spot);
+      movers.push((t) => { if (asleep) p.body.scale.y = 1 + Math.sin(t * 1.6) * 0.035; else p.body.rotation.y = Math.sin(t * 0.9) * 0.45; });
+      const tag = label([deco.pet.name, asleep ? 'zzz' : ''].filter(Boolean).join(' ') || '?!');
+      tag.position.set(p.g.position.x, asleep ? 0.42 : 0.72, p.g.position.z);
+      group.add(tag);
+      if (asleep) movers.push((t) => { tag.position.y = 0.42 + Math.sin(t * 1.6) * 0.02; });
+    }
+  }
+  if (deco.trophies) {
+    // Back against a wall: the far wall or the left one if there is space, otherwise any.
+    const spots = [[80, 28, 0, (x, y) => y], [28, 80, Math.PI / 2, (x) => x + 1], [28, 80, -Math.PI / 2, (x) => room.w - x + 2], [80, 28, Math.PI, (x, y) => room.d - y + 3]]
+      .map(([w, d, turn, score]) => ({ turn, spot: findSpot(room, taken, w, d, score) })).filter((o) => o.spot).sort((a, b) => a.spot.s - b.spot.s);
+    if (spots[0]) put(trophyShelf(deco.trophies), spots[0].spot, spots[0].turn);
+  }
+  if (deco.plant) { const spot = findSpot(room, taken, 40, 40, back); if (spot) put(plant(deco.plant), spot); }
+  if (deco.night) {
+    const spot = findSpot(room, taken, 30, 30, back);
+    if (spot) { const g = put(floorLamp(), spot); warm(g.position.x, 1.3, g.position.z, 3.2, 7); } else warm(W / 2, 1.8, D / 2, 3.2, 7);
+    // On the far or the left wall, where the least furniture stands in front of it.
+    const w = Math.min(1.5, Math.max(W, D) * 0.4), h = 1.1, best = [];
+    for (const side of ['far', 'left']) {
+      const len = side === 'far' ? room.w : room.d, half = w * 50 + 35;
+      for (let at = half; at <= len - half; at += 10) {
+        const zone = side === 'far' ? { x: at - half, y: 0, w: half * 2, d: 25 } : { x: 0, y: at - half, w: 25, d: half * 2 };
+        best.push({ side, at, cost: furniture.reduce((n, f) => n + (f.h > 90 && overlaps(zone, f) ? f.h : 0), 0) + Math.abs(at - len / 2) * 0.1 + (side === 'left' ? 5 : 0) });
+      }
+    }
+    best.sort((a, b) => a.cost - b.cost);
+    if (best[0]) {
+      const { side, at } = best[0], g = nightWindow(w, h, deco.night), far = side === 'far';
+      g.position.set(far ? at * CM : 0.01, 0.95, far ? 0.01 : at * CM); g.rotation.y = far ? 0 : Math.PI / 2;
+      group.add(g); faders.push({ hide: g, x: far ? W / 2 : 0, z: far ? 0 : D / 2, out: far ? [0, -1] : [-1, 0] });
+      const moon = new PointLight('#8FB0FF', 1.6, 5, 1.5); moon.position.set(g.position.x + (far ? 0 : 0.5), 1.5, g.position.z + (far ? 0.5 : 0)); group.add(moon);
+    }
+  }
+  if (deco.vacuum) roam(room, taken);
+}
+
+// The robot vacuum drives from one free patch of floor to the next, straight on when it can.
+function roam(room, taken) {
+  const step = Math.max(20, Math.ceil(Math.max(room.w, room.d) / 30)), open = new Set(), key = (i, j) => `${i},${j}`;
+  for (let i = 0; 18 + i * step <= room.w - 18; i++) for (let j = 0; 18 + j * step <= room.d - 18; j++) {
+    if (!taken.some((o) => overlaps({ x: i * step, y: j * step, w: 36, d: 36 }, o))) open.add(key(i, j));
+  }
+  // Keep to the biggest connected patch, so it never gets stuck in a gap between furniture.
+  let free = new Set();
+  while (open.size) {
+    const patch = new Set(), next = [open.values().next().value];
+    while (next.length) {
+      const c = next.pop();
+      if (!open.delete(c)) continue;
+      patch.add(c);
+      const [i, j] = c.split(',').map(Number);
+      next.push(key(i + 1, j), key(i - 1, j), key(i, j + 1), key(i, j - 1));
+    }
+    if (patch.size > free.size) free = patch;
+  }
+  if (!free.size) return;
+  const same = vacuumAt && vacuumAt.room === room.id && free.has(key(...vacuumAt.to));
+  const at = same ? vacuumAt : { room: room.id, from: [...free][Math.floor(free.size / 2)].split(',').map(Number), dir: [1, 0], start: null };
+  if (same) at.from = at.to;
+  at.to = at.from; at.start = null; vacuumAt = at;
+  const g = vacuum(), pos = ([i, j]) => [(18 + i * step) * CM, (18 + j * step) * CM];
+  const place = (k) => { const [ax, az] = pos(at.from), [bx, bz] = pos(at.to); g.position.set(ax + (bx - ax) * k, 0, az + (bz - az) * k); };
+  place(0); g.rotation.y = Math.atan2(at.dir[0], at.dir[1]); group.add(g);
+  movers.push((t) => {
+    if (at.start === null) at.start = t;
+    let k = (t - at.start) / (step * 0.03); // 33 cm a second
+    if (k >= 1) {
+      at.from = at.to; at.start = t; k = 0;
+      const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => free.has(key(at.from[0] + a, at.from[1] + b)));
+      const ahead = ways.find((d) => d[0] === at.dir[0] && d[1] === at.dir[1]), sides = ways.filter((d) => d[0] !== -at.dir[0] || d[1] !== -at.dir[1]);
+      const next = ahead && Math.random() < 0.85 ? ahead : (sides.length ? sides : ways)[Math.floor(Math.random() * (sides.length || ways.length))];
+      if (!next) return;
+      at.dir = next; at.to = [at.from[0] + next[0], at.from[1] + next[1]];
+    }
+    place(k);
+    const want = Math.atan2(at.dir[0], at.dir[1]), off = Math.atan2(Math.sin(want - g.rotation.y), Math.cos(want - g.rotation.y));
+    g.rotation.y += off * 0.12;
+  });
+}
+
+function build(room, furniture, sel, messy, found, deco) {
+  if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material || []].flat()) { m.map?.dispose(); m.dispose(); } }); }
+  group = new Group(); pickables.length = 0; faders.length = 0; movers = [];
+  scene.background.set(deco.night ? '#151A24' : '#E9EEE8');
+  hemi.intensity = deco.night ? 0.8 : 1.6; hemi.color.set(deco.night ? '#8FA3D9' : '#ffffff');
+  sun.intensity = deco.night ? 0.25 : 1.6; sun.color.set(deco.night ? '#9DB4F0' : '#ffffff');
   const W = room.w * CM, D = room.d * CM;
   const floor = new Mesh(new PlaneGeometry(W, D), new MeshStandardMaterial({ color: '#E2D5BE', roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); floor.receiveShadow = true;
   group.add(floor);
-  const wallH = 1.1;
+  const wallH = deco.night ? 2.3 : 1.1;
   // Walls in plan order: top, right, bottom, left. `out` points away from the room.
   const walls = [[W, W / 2, 0, 0, [0, -1]], [D, W, D / 2, Math.PI / 2, [1, 0]], [W, W / 2, D, 0, [0, 1]], [D, 0, D / 2, Math.PI / 2, [-1, 0]]];
   for (const [len, x, z, turn, out] of walls) {
-    const wall = new Mesh(new PlaneGeometry(len, wallH), new MeshStandardMaterial({ color: '#F3EFE7', side: DoubleSide, transparent: true }));
+    const wall = new Mesh(new PlaneGeometry(len, wallH), new MeshStandardMaterial({ color: deco.wall || '#F3EFE7', side: DoubleSide, transparent: true }));
     wall.rotation.y = turn; wall.position.set(x, wallH / 2, z);
     group.add(wall);
-    faders.push({ meshes: [wall], x, z, out, solid: 0.85, faded: 0.08 });
+    faders.push({ meshes: [wall], x, z, out, solid: deco.night ? 1 : 0.85, faded: 0.05 });
+    if (deco.lights) {
+      const string = stringLights(len, deco.night);
+      string.rotation.y = turn; string.position.set(x - out[0] * 0.03, wallH - 1.1, z - out[1] * 0.03);
+      group.add(string); faders.push({ hide: string, x, z, out });
+    }
   }
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
@@ -105,6 +215,7 @@ function build(room, furniture, sel, messy, found) {
       const own = new Box3().setFromObject(piece);
       piece.add(outline(own.getSize(new Vector3()), own.getCenter(new Vector3())));
     }
+    if (deco.night && f.type === 'nightstand') piece.traverse((o) => { if (o.material?.color?.getHexString() === 'fbe9c0') { o.material.emissive.set('#FFC766'); o.material.emissiveIntensity = 1.1; } });
     piece.rotation.y = -(dir + (f.diag ? 0.5 : 0)) * Math.PI / 2;
     piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
     group.add(piece);
@@ -122,6 +233,7 @@ function build(room, furniture, sel, messy, found) {
     tag.position.set(mid.x, box.max.y + 0.12, mid.z);
     group.add(tag);
   }
+  decorate(room, furniture, messy, deco, W, D);
   scene.add(group);
   const view = `${room.id}:${room.w}x${room.d}`; // frame the room again when it changes size
   if (lastView !== view) {
@@ -139,6 +251,7 @@ function fade() {
     const near = (camera.position.x - f.x) * f.out[0] + (camera.position.z - f.z) * f.out[1] > 0;
     if (f.near === near) continue;
     f.near = near;
+    if (f.hide) { f.hide.visible = !near; continue; }
     for (const m of f.meshes) {
       const opacity = near ? f.faded : f.solid, clear = opacity < 1;
       if (m.material.transparent !== clear) { m.material.transparent = clear; m.material.needsUpdate = true; }
@@ -149,15 +262,19 @@ function fade() {
   }
 }
 
-function loop() { raf = requestAnimationFrame(loop); controls.update(); fade(); renderer.render(scene, camera); }
+function loop(now = 0) {
+  raf = requestAnimationFrame(loop);
+  if (!still.matches) movers.forEach((move) => move(now / 1000));
+  controls.update(); fade(); renderer.render(scene, camera);
+}
 
-export function show(el, room, furniture, sel, messy, pick, found) {
+export function show(el, room, furniture, sel, messy, pick, found, deco = {}) {
   if (!renderer) init();
   host = el; onPick = pick;
   el.innerHTML = '';
   el.appendChild(renderer.domElement);
   size();
-  build(room, furniture, sel, messy, found);
+  build(room, furniture, sel, messy, found, deco);
   cancelAnimationFrame(raf); loop();
 }
 export function hide() { cancelAnimationFrame(raf); host = null; }
