@@ -30,16 +30,6 @@ export function render() {
     <button class="btn small" data-act="addSpot">Add a spot</button>
   </section>
   <section class="card">
-    <h2>Rewards</h2>
-    <p class="muted small">Stanley can fill these in with real rewards.</p>
-    <div class="stack">${state.rewards.map((r, i) => `<div class="row reward-edit">
-      <input type="number" min="1" value="${r.days}" data-change="rDays" data-i="${i}" aria-label="Streak days">
-      <span class="muted">days:</span>
-      <input value="${esc(r.name)}" data-change="rName" data-i="${i}" aria-label="Reward">
-      <button class="link danger" data-act="delReward" data-i="${i}" aria-label="Remove reward">×</button></div>`).join('')}</div>
-    <button class="btn small" data-act="addReward">Add a reward</button>
-  </section>
-  <section class="card">
     <label class="field">Drop basket day<select data-change="dropDay">${DAYS.map((d, i) => `<option value="${i}" ${i === state.dropDay ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
   </section>
   <section class="card">
@@ -71,10 +61,6 @@ export const actions = {
   spotPiece(el) { update((s) => { if (el.value) s.resetSpots[at(el)].piece = el.value; else delete s.resetSpots[at(el)].piece; }); },
   delSpot(el) { update((s) => { s.resetSpots.splice(at(el), 1); }); },
   addSpot() { update((s) => s.resetSpots.push({ id: newId('r'), title: 'New spot', steps: 'What goes where' })); },
-  rDays(el) { update((s) => { s.rewards[at(el)].days = Math.max(1, +el.value || 1); }); },
-  rName(el) { update((s) => { s.rewards[at(el)].name = el.value.trim() || s.rewards[at(el)].name; }); },
-  delReward(el) { update((s) => { s.rewards.splice(at(el), 1); }); },
-  addReward() { update((s) => s.rewards.push({ id: newId('w'), days: 60, name: 'New reward' })); },
   units(el) { update((s) => { s.units = el.value; }); },
   dropDay(el) { update((s) => { s.dropDay = +el.value; }); },
   export() {

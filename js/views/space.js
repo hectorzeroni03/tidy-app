@@ -6,6 +6,8 @@ import { unit, toUnit, fromUnit, STEP, showDims } from '../units.js';
 import { SIZES, pieceSize, resizePiece, roomSize, resizeRoom, setRoomDims, turn, keepInside, settle, snapDoor, isDoor } from '../layout.js';
 import { ideasFor, giveHome } from '../suggest.js';
 import { makeLink } from '../share.js';
+import { decor } from '../rewards.js';
+import { decorateCard, lookActions } from './decorate.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
 import { setUi, ui as UI, render as rerender } from '../app.js';
 
@@ -114,7 +116,7 @@ export function render(ui) {
     <button class="${ui.mode === '2d' ? 'on' : ''}" data-act="mode" data-mode="2d">2D plan (edit)</button>
   </div>
   ${ui.mode === '3d' ? `<div class="scene" id="scene"><p class="muted center">Loading 3D view…</p></div>
-    <p class="muted small">Drag to spin, pinch or scroll to zoom. Tap furniture to see what lives there.</p>` : plan2d(r, ui)}
+    <p class="muted small">Drag to spin, pinch or scroll to zoom. Tap furniture to see what lives there.</p>${decorateCard(keep('decorate'))}` : plan2d(r, ui)}
   ${detail(sel)}
   <section class="card">
     <h2>Add furniture</h2>
@@ -148,7 +150,7 @@ export async function mount(root, ui) {
     three = three || await import('../three-view.js');
     if (UI.tab !== 'space' || UI.mode !== '3d' || !host.isConnected) return;
     three.show(host, room(ui), state.furniture.filter((f) => f.roomId === room(ui).id), ui.sel, state.messy,
-      (id) => setUi({ sel: id, found: null }), ui.found);
+      (id) => setUi({ sel: id, found: null }), ui.found, decor());
   } catch (err) {
     console.error(err);
     host.innerHTML = '<p class="muted center">The 3D view could not load on this device. Use the 2D plan instead.</p>';
@@ -298,6 +300,7 @@ export const actions = {
   room(el) { setUi({ roomId: el.dataset.id, sel: null, found: null }); },
   mode(el) { setUi({ mode: el.dataset.mode }); },
   ...loadSetupActions,
+  ...lookActions,
   async share() {
     const url = await makeLink();
     const note = document.getElementById('shareNote');

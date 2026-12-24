@@ -2,6 +2,7 @@ import { state, update, dayKey, streak, topType, toggleLog, todayChecks, CLEAN_T
 import { esc, plural, DAYS, fmtDate } from '../util.js';
 import { go, setUi } from '../app.js';
 import { stepPieces } from '../reset.js';
+import { nextReward, unseen, shown } from '../rewards.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
 
 export function heatmap(ui) {
@@ -17,7 +18,7 @@ export function heatmap(ui) {
       : `<button class="${cls}" style="background:${t ? t.color : '#E6E9E4'}" data-act="day" data-day="${key}" aria-label="${esc(label)}"></button>`);
   }
   const s = streak();
-  const next = [...state.rewards].sort((a, b) => a.days - b.days).find((r) => r.days > s);
+  const next = nextReward();
   let detail = '';
   if (ui.dayDetail) {
     const list = (state.log[ui.dayDetail] || []).map((id) => CLEAN_TYPES.find((c) => c.id === id)?.label);
@@ -26,7 +27,7 @@ export function heatmap(ui) {
   return `<section class="card heat">
     <div class="heat-head">
       <div><div class="big">${s}</div><div class="muted">day streak</div></div>
-      <div class="muted right">${next ? `${plural(next.days - s, 'day', 'days')} to<br>${esc(next.name)}` : 'All rewards unlocked'}</div>
+      <div class="muted right">${next ? `${plural(next.days - s, 'day', 'days')} to unlock<br>${shown(next).icon} ${shown(next).name}` : 'Everything unlocked'}</div>
     </div>
     <div class="dow">${DAYS.map((d) => `<span>${d[0]}</span>`).join('')}</div>
     <div class="grid7">${cells.join('')}</div>
@@ -46,12 +47,11 @@ export function render(ui) {
   const covered = new Set(spots.flatMap(willClear));
   const messy = state.furniture.filter((f) => state.messy[f.id] && !covered.has(f));
   const isDropDay = new Date().getDay() === state.dropDay;
-  const s = streak();
-  const unlocked = state.rewards.find((r) => r.days === s && !state.seenRewards.includes(r.id + ':' + dayKey()));
+  const fresh = unseen();
   return `
   <header class="page-head"><div class="eyebrow">Your goal</div><h1>${esc(state.goal)}</h1></header>
-  ${unlocked ? `<section class="card celebrate"><strong>${s}-day streak!</strong> You unlocked: ${esc(unlocked.name)}
-     <button class="link" data-act="seen" data-id="${unlocked.id}">Nice</button></section>` : ''}
+  ${fresh.length ? `<section class="card celebrate"><div><strong>You unlocked something!</strong>${fresh.map((r) => `<div>${r.icon} ${r.name}</div>`).join('')}</div>
+     <button class="link" data-act="seen">See it</button></section>` : ''}
   ${state.welcomed ? '' : `<section class="card stack"><h2>Did someone set up your rooms?</h2>
     ${loadSetupForm()}
     <div class="row"><button class="btn primary" data-act="pasteSetup">Paste my rooms</button>
@@ -106,7 +106,11 @@ export const actions = {
   },
   log(el) { toggleLog(el.dataset.type); },
   day(el, e) { setUi({ dayDetail: e && el.dataset.day }); },
-  seen(el) { update((s) => s.seenRewards.push(el.dataset.id + ':' + dayKey())); },
+  seen() {
+    const ids = unseen().map((r) => r.id);
+    update((s) => s.seenRewards.push(...ids));
+    if (ids.length === 1 && ids[0] === 'calm') go('progress'); else go('space', { mode: '3d', sel: null, found: null }); // the colors are picked in Progress
+  },
   tidied(el) { update((s) => { delete s.messy[el.dataset.id]; }); },
   showMessy(el) {
     const f = state.furniture.find((x) => x.id === el.dataset.id);

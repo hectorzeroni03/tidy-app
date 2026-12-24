@@ -30,7 +30,7 @@ const spanAlong = (f, deg) => { // [middle, half length] of the piece seen along
   return [(f.x + f.w / 2) * Math.cos(a) + (f.y + f.d / 2) * Math.sin(a),
     (Math.abs(Math.cos(a - own)) * f.w + Math.abs(Math.sin(a - own)) * f.d) / 2];
 };
-const overlaps = (a, b) => (a.diag || b.diag ? [0, 45, 90, 135] : [0, 90]).every((deg) => {
+export const overlaps = (a, b) => (a.diag || b.diag ? [0, 45, 90, 135] : [0, 90]).every((deg) => {
   const [ma, ha] = spanAlong(a, deg), [mb, hb] = spanAlong(b, deg);
   return Math.abs(ma - mb) < ha + hb - 0.5;
 });

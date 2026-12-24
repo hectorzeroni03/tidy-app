@@ -1,12 +1,15 @@
 // All app data lives in localStorage on this device. Photos live in IndexedDB (see photos.js).
 const KEY = 'tidy-app-v1';
 
-export const CLEAN_TYPES = [
-  { id: 'reset', label: 'Quick reset', color: '#9CC7AE', rank: 1 },
-  { id: 'desk', label: 'Desk', color: '#7C9CC9', rank: 2 },
-  { id: 'bathroom', label: 'Bathroom', color: '#E3A963', rank: 3 },
-  { id: 'deep', label: 'Deep clean', color: '#2F6B57', rank: 4 },
-];
+// Heatmap colors, in the order of the clean types below. The first set is the standard one, the rest are a reward.
+const PALETTES = {
+  forest: ['#9CC7AE', '#7C9CC9', '#E3A963', '#2F6B57'],
+  ocean: ['#A9D6E5', '#F2B66D', '#5BA3C4', '#1F4E79'],
+  sunset: ['#F6C77D', '#8E7CC3', '#EE8A5F', '#A8322D'],
+  berry: ['#E8B4CF', '#7FA6D6', '#B86BA8', '#5B2A62'],
+};
+const type = (id, label, rank) => ({ id, label, rank, get color() { return (PALETTES[state.look.colors] || PALETTES.forest)[rank - 1]; } });
+export const CLEAN_TYPES = [type('reset', 'Quick reset', 1), type('desk', 'Desk', 2), type('bathroom', 'Bathroom', 3), type('deep', 'Deep clean', 4)];
 
 export const FURNITURE_TYPES = {
   bed: { label: 'Bed', color: '#A9BCD6', w: 140, d: 200, h: 50 },
@@ -93,15 +96,11 @@ function defaults() {
     log: {},          // { 'YYYY-MM-DD': ['reset', 'desk', ...] }
     checks: { day: null, done: {} },
     messy: {},        // { furnitureId: true }
-    rewards: [
-      { id: 'w1', days: 7, name: 'Calm badge' },
-      { id: 'w2', days: 14, name: 'Reward from Stanley' },
-      { id: 'w3', days: 30, name: 'Bigger reward from Stanley' },
-    ],
     units: null,      // 'in' or 'cm'; null follows the device's region
     dropDay: 0,       // 0 = Sunday
     photos: [],       // [{ id, spot, date }] — image data is in IndexedDB
-    seenRewards: [],
+    look: {},         // choices that came with rewards, see rewards.js
+    seenRewards: [],  // ids of rewards whose "you unlocked" card was closed
     welcomed: false,  // true once the "did someone set up your rooms?" card is answered
   };
 }
@@ -147,6 +146,18 @@ export function streak(from = new Date()) {
   while ((state.log[dayKey(d)] || []).length) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+
+// The longest run of days with something logged.
+export function bestStreak() {
+  let best = 0, run = 0, prev = null;
+  for (const k of Object.keys(state.log).filter((d) => state.log[d].length).sort()) {
+    const day = Math.round(Date.parse(k + 'T00:00Z') / 864e5);
+    run = prev !== null && day - prev === 1 ? run + 1 : 1;
+    best = Math.max(best, run); prev = day;
+  }
+  return best;
+}
+export const cleanNights = () => Object.values(state.log).filter((l) => l.length).length;
 
 export function topType(day) {
   const list = state.log[day] || [];

@@ -6,7 +6,7 @@ import { clutter } from './clutter.js';
 const WHITE = '#F7F8F6', DARK = '#39423E', METAL = '#AEB7B5', CLOTH = '#EDE6D8', GLASS = '#CFE0E4', TOP = '#F0ECE4';
 const shade = (c, k) => '#' + new Color(c).lerp(new Color(k < 0 ? '#000000' : '#ffffff'), Math.abs(k)).getHexString();
 
-function kit(tint, g = new Group()) {
+export function kit(tint, g = new Group()) {
   const mat = (color, opt = {}) => {
     const c = new Color(color);
     if (tint) c.lerp(new Color(tint), 0.6);
@@ -20,7 +20,7 @@ function kit(tint, g = new Group()) {
     return m;
   };
   return {
-    g,
+    g, add,
     // box from its size, middle x and z, and bottom y
     box(color, w, h, d, x, y, z, r = 0.012, opt) {
       const s = [w, h, d].map((v) => Math.max(0.004, v));
