@@ -273,11 +273,16 @@ const MODELS = {
       }
     });
   },
-  door(k, c, w, h, d) { // cut off at wall height, like the walls
+  door(k, c, w, h, d) {
+    const slab = w - 0.12, pw = slab * 0.34;
     for (const x of [-1, 1]) k.box(WHITE, 0.06, h, d, x * (w / 2 - 0.03), 0, 0, 0.006);
-    k.box(c, w - 0.12, h - 0.01, d * 0.5, 0, 0.01, 0, 0.006);
-    for (const x of [-1, 1]) k.box(shade(c, -0.12), (w - 0.12) * 0.34, h * 0.72, d * 0.56, x * (w - 0.12) * 0.22, h * 0.12, 0, 0.006);
-    for (const z of [-1, 1]) k.cyl(METAL, 0.028, 0.028, 0.05, w / 2 - 0.13, h * 0.88, z * d * 0.45).rotation.x = Math.PI / 2;
+    k.box(WHITE, w, 0.06, d, 0, h - 0.06, 0, 0.006);
+    k.box(c, slab, h - 0.07, d * 0.5, 0, 0.01, 0, 0.006);
+    for (const x of [-1, 1]) for (const [y, ph] of [[0.08, 0.36], [0.54, 0.38]]) { // four raised panels
+      k.box(shade(c, -0.12), pw, h * ph, d * 0.56, x * slab * 0.23, h * y, 0, 0.006);
+    }
+    const knob = Math.min(1, h * 0.5);
+    for (const z of [-1, 1]) k.cyl(METAL, 0.03, 0.03, 0.06, slab / 2 - 0.05, knob, z * d * 0.45).rotation.x = Math.PI / 2;
   },
   other(k, c, w, h, d) {
     k.box('#C9A878', w, h, d, 0, 0, 0, 0.008);                                       // cardboard box
