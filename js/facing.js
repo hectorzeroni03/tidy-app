@@ -29,14 +29,3 @@ export function facing(f, room, furniture) {
   const best = dirs.reduce((b, k) => (behind[k] < behind[b] ? k : b));
   return behind[best] > 60 && dirs.includes(0) ? 0 : best;
 }
-
-// Quarter turn clockwise, around the middle, staying inside the room.
-export function turn(f, room, furniture) {
-  if (f.base) f.base.reverse();
-  const dir = (facing(f, room, furniture) + 1) % 4;
-  const [cx, cy] = mid(f);
-  [f.w, f.d] = [f.d, f.w];
-  f.x = Math.round(Math.max(0, Math.min(room.w - f.w, cx - f.w / 2)));
-  f.y = Math.round(Math.max(0, Math.min(room.d - f.d, cy - f.d / 2)));
-  f.dir = dir;
-}

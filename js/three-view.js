@@ -6,7 +6,7 @@ import { facing } from './facing.js';
 import { model } from './furniture-models.js';
 
 const CM = 0.01; // 1 unit = 1 m
-let renderer, scene, camera, controls, group, host, onPick, raf, lastRoomId;
+let renderer, scene, camera, controls, group, host, onPick, raf, lastView;
 const pickables = [], faders = [];
 
 function init() {
@@ -68,7 +68,18 @@ function label(name, messy) {
   return s;
 }
 
-function build(room, furniture, sel, messy) {
+// A thick glowing frame, drawn over everything so it shows even behind other furniture.
+function outline(size, mid) {
+  const g = new Group(), t = 0.03, mat = new MeshBasicMaterial({ color: '#E8590C', depthTest: false, transparent: true });
+  const bar = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), mat); m.position.set(mid.x + x, mid.y + y, mid.z + z); m.renderOrder = 9; g.add(m); };
+  const w = size.x + 0.08, h = size.y + 0.04, d = size.z + 0.08;
+  for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) {
+    bar(w + t, t, t, 0, a * h, b * d); bar(t, h + t, t, a * w, 0, b * d); bar(t, t, d + t, a * w, b * h, 0);
+  }
+  return g;
+}
+
+function build(room, furniture, sel, messy, found) {
   if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
   group = new Group(); pickables.length = 0; faders.length = 0;
   const W = room.w * CM, D = room.d * CM;
@@ -90,7 +101,11 @@ function build(room, furniture, sel, messy) {
     const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
     const dir = facing(f, room, furniture), sideways = dir % 2 === 1;
     const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, { tint: f.id === sel ? '#F0A030' : null, name: f.name, messy: !!messy[f.id] });
-    piece.rotation.y = -dir * Math.PI / 2;
+    if (f.id === found) {
+      const own = new Box3().setFromObject(piece);
+      piece.add(outline(own.getSize(new Vector3()), own.getCenter(new Vector3())));
+    }
+    piece.rotation.y = -(dir + (f.diag ? 0.5 : 0)) * Math.PI / 2;
     piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
     group.add(piece);
     if (f.type === 'door') {
@@ -108,8 +123,9 @@ function build(room, furniture, sel, messy) {
     group.add(tag);
   }
   scene.add(group);
-  if (lastRoomId !== room.id) {
-    lastRoomId = room.id;
+  const view = `${room.id}:${room.w}x${room.d}`; // frame the room again when it changes size
+  if (lastView !== view) {
+    lastView = view;
     const reach = Math.max(W, D, 3); // small rooms still need space for tall furniture
     controls.target.set(W / 2, 0.3, D / 2);
     camera.position.set(W / 2 + reach * 0.85, reach * 1.2, D / 2 + reach * 1.2);
@@ -135,13 +151,13 @@ function fade() {
 
 function loop() { raf = requestAnimationFrame(loop); controls.update(); fade(); renderer.render(scene, camera); }
 
-export function show(el, room, furniture, sel, messy, pick) {
+export function show(el, room, furniture, sel, messy, pick, found) {
   if (!renderer) init();
   host = el; onPick = pick;
   el.innerHTML = '';
   el.appendChild(renderer.domElement);
   size();
-  build(room, furniture, sel, messy);
+  build(room, furniture, sel, messy, found);
   cancelAnimationFrame(raf); loop();
 }
 export function hide() { cancelAnimationFrame(raf); host = null; }

@@ -1,8 +1,9 @@
-import { state, update, newId, FURNITURE_TYPES } from '../store.js';
+import { state, update, newId, FURNITURE_TYPES, TYPE_LIST } from '../store.js';
 import { esc } from '../util.js';
 import { ROOM_TEMPLATES, fromTemplate } from '../templates.js';
-import { facing, turn } from '../facing.js';
-import { SIZES, sizeOf, forgetSize, resizePiece, resizeRoom, changeRoom, keepInside, settle, snapDoor, isDoor } from '../layout.js';
+import { facing } from '../facing.js';
+import { unit, toUnit, fromUnit, STEP, showDims } from '../units.js';
+import { SIZES, pieceSize, resizePiece, roomSize, resizeRoom, setRoomDims, turn, keepInside, settle, snapDoor, isDoor } from '../layout.js';
 import { ideasFor, giveHome } from '../suggest.js';
 import { makeLink } from '../share.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
@@ -17,16 +18,17 @@ const NO_BACK = ['table', 'basket', 'bin', 'other']; // look the same from every
 function plan2d(r, ui) {
   const items = state.furniture.filter((f) => f.roomId === r.id);
   // Every room is drawn at the same scale, so a bed looks the same size wherever it is.
-  const widest = Math.max(400, ...state.rooms.map((x) => x.w));
+  const widest = Math.max(400, ...state.rooms.map((x) => x.w)) + 30; // leaves room to drag the wall out
   return `<div class="plan-wrap"><div class="plan" id="plan" style="width:${r.w / widest * 100}%;aspect-ratio:${r.w} / ${r.d}" data-w="${r.w}" data-d="${r.d}">
     ${items.map((f) => {
       const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
-      return `<button class="piece ${NO_BACK.includes(f.type) ? '' : 'back' + facing(f, r, items)} ${f.w < 60 ? 'tight' : ''} ${f.id === ui.sel ? 'sel' : ''} ${Math.min(f.w, f.d) < 20 ? 'thin' : ''}" data-piece="${f.id}"
+      return `<button class="piece ${NO_BACK.includes(f.type) ? '' : 'back' + facing(f, r, items)} ${f.w < 60 ? 'tight' : ''} ${f.id === ui.sel ? 'sel' : ''} ${Math.min(f.w, f.d) < 20 ? 'thin' : ''} ${f.diag ? 'diag' : ''} ${f.id === ui.found ? 'found' : ''}" data-piece="${f.id}"
         style="left:${f.x / r.w * 100}%;top:${f.y / r.d * 100}%;width:${f.w / r.w * 100}%;height:${f.d / r.d * 100}%;background:${t.color}"
-        aria-label="${esc(f.name)}"><span>${esc(f.name)}</span>${state.messy[f.id] ? '<i class="messy-dot"></i>' : ''}</button>`;
+        aria-label="${esc(f.name)}"><span>${esc(f.name)}</span>${state.messy[f.id] ? '<i class="messy-dot"></i>' : ''}${f.id === ui.sel && !isDoor(f) ? ['e', 's', 'se'].map((h) => `<i class="handle ${h}" data-handle="${h}"></i>`).join('') : ''}</button>`;
     }).join('')}
+    <i class="wall e" data-wall="e"></i><i class="wall s" data-wall="s"></i>
   </div></div>
-  <p class="muted small">Drag furniture to move it. Tap a piece to turn or resize it. The dark edge is its back.</p>`;
+  <p class="muted small">Drag furniture to move it. Tap a piece to turn it, or to resize it with the green dots. Drag the right or bottom wall to resize the room.</p>`;
 }
 
 const sizeButtons = (act, now, label) => `<div class="seg three" role="group" aria-label="${label}">${SIZES.map(([id, name]) =>
@@ -38,18 +40,33 @@ function doorDetail(f) {
     <button class="btn small danger" data-act="delete">Delete door</button></section>`;
 }
 
+// - and + buttons around a number you can also type
+const stepper = (label, cm, act, k) => `<div class="stepper"><span>${label}</span>
+  <button class="btn small" data-act="${act}Step" data-k="${k}" data-by="-1" aria-label="Less ${label.toLowerCase()}">−</button>
+  <input type="number" inputmode="numeric" min="1" value="${toUnit(cm)}" data-change="${act}" data-k="${k}" aria-label="${label} in ${unit() === 'in' ? 'inches' : 'cm'}">
+  <button class="btn small" data-act="${act}Step" data-k="${k}" data-by="1" aria-label="More ${label.toLowerCase()}">+</button>
+  <span class="muted small">${unit()}</span></div>`;
+// Sections that stay open while the page redraws
+const keep = (key) => `data-keep="${key}" ${opened.has(key) ? 'open' : ''}`;
+const opened = new Set();
+const isSideways = (f) => facing(f, room(UI), state.furniture.filter((x) => x.roomId === f.roomId)) % 2 === 1;
+
 function detail(f) {
   if (!f) return `<section class="card soft">Tap a piece of furniture to see what lives there.</section>`;
   if (isDoor(f)) return doorDetail(f);
-  const ideas = ideasFor(f);
+  const ideas = ideasFor(f), side = isSideways(f);
   return `<section class="card">
     <div class="row-between">
       <input class="title-input" value="${esc(f.name)}" data-change="rename" aria-label="Furniture name">
       <button class="btn small ${state.messy[f.id] ? 'warn-on' : 'warn'}" data-act="messy" aria-pressed="${!!state.messy[f.id]}">${state.messy[f.id] ? 'Messy now' : 'Mark messy'}</button>
     </div>
-    <div class="row tools"><button class="btn small" data-act="rotate">Turn</button>${sizeButtons('pieceSize', sizeOf(f), 'Furniture size')}</div>
+    <div class="row tools"><button class="btn small turn" data-act="rotate" data-by="-1" aria-label="Turn left 45 degrees">↺</button>
+      <button class="btn small turn" data-act="rotate" data-by="1" aria-label="Turn right 45 degrees">↻</button>
+      ${sizeButtons('pieceSize', pieceSize(f), 'Furniture size')}</div>
+    <details ${keep('size')}><summary>Custom size: ${side ? showDims(f.d, f.w) : showDims(f.w, f.d)}</summary><div class="stack">
+      ${stepper('Width', side ? f.d : f.w, 'dim', 'w')}${stepper('Depth', side ? f.w : f.d, 'dim', 'd')}${stepper('Height', f.h, 'dim', 'h')}</div></details>
     <div class="stack" id="spots">
-    ${f.spots.map((sp, i) => `<div class="spot">
+    ${f.spots.map((sp, i) => `<div class="spot ${f.id === UI.found && sp.name === UI.foundSpot ? 'found' : ''}">
         <div class="row-between">${f.spots.length > 1 ? `<button class="grip" data-grip="${i}" aria-label="Move ${esc(sp.name)}. Drag, or use the up and down arrow keys.">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg></button>` : ''}<input class="spot-name" value="${esc(sp.name)}" data-change="spotName" data-i="${i}" aria-label="Spot name">
           <button class="link danger" data-act="delSpot" data-i="${i}" aria-label="Remove spot ${esc(sp.name)}">Remove</button></div>
@@ -60,13 +77,8 @@ function detail(f) {
     ${ideas.length ? `<h3>Often kept here</h3><div class="chips">${ideas.map((x) =>
       `<button class="chip add" data-act="takeIdea" data-spot="${esc(x.spot)}" data-item="${esc(x.item)}">+ ${esc(x.item)}</button>`).join('')}</div>` : ''}
     <form class="inline" data-newspot="1"><input placeholder="New spot, like 'Top drawer'" aria-label="New spot"><button class="btn small">Add spot</button></form>
-    <details><summary>Type and exact size</summary>
-      <div class="grid3">
-        <label class="field">Width (cm)<input type="number" min="10" value="${f.w}" data-change="dim" data-k="w"></label>
-        <label class="field">Depth (cm)<input type="number" min="5" value="${f.d}" data-change="dim" data-k="d"></label>
-        <label class="field">Height (cm)<input type="number" min="5" value="${f.h}" data-change="dim" data-k="h"></label>
-      </div>
-      <label class="field">Type<select data-change="type">${Object.entries(FURNITURE_TYPES).map(([k, t]) =>
+    <details ${keep('type')}><summary>Type and delete</summary>
+      <label class="field">Type<select data-change="type">${TYPE_LIST.map(([k, t]) =>
         `<option value="${k}" ${k === f.type ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
       <button class="btn small danger" data-act="delete">Delete furniture</button>
     </details>
@@ -106,18 +118,16 @@ export function render(ui) {
   ${detail(sel)}
   <section class="card">
     <h2>Add furniture</h2>
-    <div class="row add-row"><select id="newType" aria-label="Furniture type">${Object.entries(FURNITURE_TYPES).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('')}</select>
+    <div class="row add-row"><select id="newType" aria-label="Furniture type">${TYPE_LIST.map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('')}</select>
     <button class="btn primary" data-act="addPiece">Add to ${esc(r.name)}</button></div>
   </section>
-  <details class="card"><summary>Room settings</summary>
+  <details class="card" ${keep('room')}><summary>Room settings</summary>
     <label class="field">Room name<input value="${esc(r.name)}" data-change="roomName"></label>
     <h3>Room size</h3>
-    ${sizeButtons('roomSize', sizeOf(r), 'Room size')}
+    ${sizeButtons('roomSize', roomSize(r), 'Room size')}
     <p class="muted small">A rough match is fine. Furniture moves to fit.</p>
-    <details><summary>Exact size (optional)</summary><div class="grid3">
-      <label class="field">Width (cm)<input type="number" min="100" value="${r.w}" data-change="roomDim" data-k="w"></label>
-      <label class="field">Depth (cm)<input type="number" min="100" value="${r.d}" data-change="roomDim" data-k="d"></label>
-    </div></details>
+    <details ${keep('roomExact')}><summary>Custom size: ${showDims(r.w, r.d)}</summary><div class="stack">
+      ${stepper('Width', r.w, 'roomDim', 'w')}${stepper('Depth', r.d, 'roomDim', 'd')}</div></details>
     ${state.rooms.length > 1 ? `<button class="btn small danger" data-act="delRoom">Delete this room</button>` : ''}
   </details>
   ${shareCard()}`;
@@ -130,6 +140,7 @@ export async function mount(root, ui) {
     if (!val) return;
     withSel((f) => { if (form.dataset.newspot) f.spots.push({ name: val, items: [] }); else f.spots[+form.dataset.i].items.push(val); });
   }));
+  root.querySelectorAll('details[data-keep]').forEach((el) => el.addEventListener('toggle', () => opened[el.open ? 'add' : 'delete'](el.dataset.keep)));
   mountSpots(root);
   if (ui.mode === '2d') return mountPlan(root, ui);
   const host = root.querySelector('#scene');
@@ -137,7 +148,7 @@ export async function mount(root, ui) {
     three = three || await import('../three-view.js');
     if (UI.tab !== 'space' || UI.mode !== '3d' || !host.isConnected) return;
     three.show(host, room(ui), state.furniture.filter((f) => f.roomId === room(ui).id), ui.sel, state.messy,
-      (id) => setUi({ sel: id }));
+      (id) => setUi({ sel: id, found: null }), ui.found);
   } catch (err) {
     console.error(err);
     host.innerHTML = '<p class="muted center">The 3D view could not load on this device. Use the 2D plan instead.</p>';
@@ -194,34 +205,67 @@ function mountPlan(root, ui) {
   if (!plan) return;
   const r = room(ui);
   let drag = null;
+  const tag = document.createElement('div'); // shows the size while something is being resized
+  tag.className = 'size-tag';
+  const say = (text) => { tag.textContent = text; if (!tag.isConnected) plan.parentElement.append(tag); };
+
   plan.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('[data-piece]');
-    if (!el) { if (e.target === plan) setUi({ sel: null }); return; }
-    const f = state.furniture.find((x) => x.id === el.dataset.piece);
+    const el = e.target.closest('[data-piece]'), wall = e.target.dataset.wall;
+    if (!el && !wall) { if (e.target === plan) setUi({ sel: null, found: null }); return; }
     const rect = plan.getBoundingClientRect();
-    drag = { el, f, sx: e.clientX, sy: e.clientY, k: r.w / rect.width, x: f.x, y: f.y, w: f.w, d: f.d, moved: false };
-    el.setPointerCapture(e.pointerId);
+    drag = { el: el || e.target, wall, handle: e.target.dataset.handle, sx: e.clientX, sy: e.clientY, k: r.w / rect.width, moved: false };
+    if (el) {
+      drag.id = el.dataset.piece;
+      drag.start = { ...state.furniture.find((x) => x.id === drag.id) };
+      drag.side = isSideways(drag.start);
+    } else {
+      // Hold the furniture still on screen while the wall moves.
+      const boxes = [...plan.querySelectorAll('.piece')].map((p) => [p, p.offsetLeft, p.offsetTop, p.offsetWidth, p.offsetHeight]);
+      Object.assign(plan.style, { width: rect.width + 'px', height: rect.height + 'px', aspectRatio: 'auto' });
+      boxes.forEach(([p, x, y, w, h]) => Object.assign(p.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }));
+    }
+    drag.el.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   plan.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k;
-    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-    const st = drag.el.style;
-    drag.nx = Math.max(0, Math.min(r.w - drag.w, Math.round(drag.x + dx)));
-    drag.ny = Math.max(0, Math.min(r.d - drag.d, Math.round(drag.y + dy)));
-    st.left = drag.nx / r.w * 100 + '%'; st.top = drag.ny / r.d * 100 + '%';
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.wall) {
+      const size = (v) => Math.max(100, Math.min(1500, Math.round(v / 5) * 5));
+      drag.w = drag.wall === 'e' ? size(r.w + dx) : r.w; drag.d = drag.wall === 's' ? size(r.d + dy) : r.d;
+      plan.style.width = drag.w / drag.k + 'px'; plan.style.height = drag.d / drag.k + 'px';
+      say(showDims(drag.w, drag.d));
+      return;
+    }
+    const f = { ...drag.start };
+    if (drag.handle) {
+      // Work along the piece's own sides, and keep the opposite side where it is.
+      const turned = f.diag ? Math.PI / 4 : 0, cos = Math.cos(turned), sin = Math.sin(turned);
+      const du = drag.handle.includes('e') ? dx * cos + dy * sin : 0, dv = drag.handle.includes('s') ? dy * cos - dx * sin : 0;
+      f.w = Math.max(10, Math.min(r.w, Math.round(f.w + du))); f.d = Math.max(10, Math.min(r.d, Math.round(f.d + dv)));
+      const gw = (f.w - drag.start.w) / 2, gd = (f.d - drag.start.d) / 2;
+      f.x = Math.round(drag.start.x + drag.start.w / 2 + gw * cos - gd * sin - f.w / 2);
+      f.y = Math.round(drag.start.y + drag.start.d / 2 + gw * sin + gd * cos - f.d / 2);
+      if (!f.diag) { f.w = Math.min(f.w, r.w - f.x); f.d = Math.min(f.d, r.d - f.y); }
+      say(drag.side ? showDims(f.d, f.w) : showDims(f.w, f.d));
+    } else { f.x = Math.round(f.x + dx); f.y = Math.round(f.y + dy); }
+    keepInside(f, r);
+    drag.next = f;
+    Object.assign(drag.el.style, { left: f.x / r.w * 100 + '%', top: f.y / r.d * 100 + '%', width: f.w / r.w * 100 + '%', height: f.d / r.d * 100 + '%' });
   });
-  const end = () => {
+  const end = (e) => {
     if (!drag) return;
     const d = drag; drag = null;
-    if (!d.moved) { setUi({ sel: d.f.id }); return; }
-    update((s) => {
-      const f = s.furniture.find((x) => x.id === d.f.id);
-      f.x = d.nx ?? f.x; f.y = d.ny ?? f.y;
+    if (e.type === 'pointercancel' || (d.wall && !d.moved)) { rerender(); return; }
+    if (d.wall) { withRoom((rm, pieces) => setRoomDims(rm, pieces, d.w, d.d)); return; }
+    if (d.next) update((s) => {
+      const f = s.furniture.find((x) => x.id === d.id);
+      Object.assign(f, { x: d.next.x, y: d.next.y, w: d.next.w, d: d.next.d });
       if (isDoor(f)) snapDoor(f, r);
     });
-    setUi({ sel: d.f.id });
+    setUi({ sel: d.id, found: null });
   };
   plan.addEventListener('pointerup', end);
   plan.addEventListener('pointercancel', end);
@@ -231,12 +275,27 @@ function withSel(fn) {
   update((s) => { const f = s.furniture.find((x) => x.id === UI.sel); if (f) fn(f, s); });
 }
 
+// "Width" is always side to side when you stand in front of the piece, however it is turned.
+const sideKey = (f, k) => (k !== 'h' && isSideways(f) ? (k === 'w' ? 'd' : 'w') : k);
+const stepped = (cm, el) => fromUnit(toUnit(cm) + el.dataset.by * STEP());
+function setSide(f, k, cm) {
+  if (!(cm > 0)) return;
+  const r = room(UI), key = sideKey(f, k), before = f[key], max = key === 'w' ? r.w : key === 'd' ? r.d : 300;
+  f[key] = Math.max(5, Math.min(max, cm));
+  if (key === 'w') f.x = Math.round(f.x + (before - f.w) / 2);
+  if (key === 'd') f.y = Math.round(f.y + (before - f.d) / 2);
+  keepInside(f, r);
+}
+function setRoomSide(k, cm) {
+  if (!(cm > 0)) return;
+  withRoom((r, pieces) => setRoomDims(r, pieces, ...['w', 'd'].map((x) => (x === k ? Math.max(100, Math.min(1500, cm)) : r[x]))));
+}
 function withRoom(fn) {
   update((s) => { const r = room(UI); fn(r, s.furniture.filter((f) => f.roomId === r.id)); });
 }
 
 export const actions = {
-  room(el) { setUi({ roomId: el.dataset.id, sel: null }); },
+  room(el) { setUi({ roomId: el.dataset.id, sel: null, found: null }); },
   mode(el) { setUi({ mode: el.dataset.mode }); },
   ...loadSetupActions,
   async share() {
@@ -272,10 +331,8 @@ export const actions = {
     setUi({ roomId: state.rooms[0]?.id, sel: null });
   },
   roomName(el) { const r = room(UI); update(() => { r.name = el.value.trim() || r.name; }); },
-  roomDim(el) {
-    const v = Math.max(100, +el.value || 0);
-    withRoom((r, pieces) => { forgetSize(r); changeRoom(r, pieces, () => { r[el.dataset.k] = v; }); });
-  },
+  roomDim(el) { setRoomSide(el.dataset.k, fromUnit(+el.value)); },
+  roomDimStep(el) { setRoomSide(el.dataset.k, stepped(room(UI)[el.dataset.k], el)); },
   roomSize(el) { withRoom((r, pieces) => resizeRoom(r, pieces, el.dataset.size)); },
   pieceSize(el) { withSel((f) => resizePiece(f, el.dataset.size, room(UI))); },
   takeIdea(el) { update((s) => giveHome(s, UI.sel, el.dataset.spot, el.dataset.item)); },
@@ -292,9 +349,10 @@ export const actions = {
   spotName(el) { withSel((f) => { f.spots[+el.dataset.i].name = el.value.trim() || f.spots[+el.dataset.i].name; }); },
   delSpot(el) { withSel((f) => { f.spots.splice(+el.dataset.i, 1); }); },
   delItem(el) { withSel((f) => { f.spots[+el.dataset.i].items.splice(+el.dataset.j, 1); }); },
-  dim(el) { withSel((f) => { f[el.dataset.k] = Math.max(5, +el.value || f[el.dataset.k]); forgetSize(f); keepInside(f, room(UI)); }); },
+  dim(el) { withSel((f) => setSide(f, el.dataset.k, fromUnit(+el.value))); },
+  dimStep(el) { withSel((f) => setSide(f, el.dataset.k, stepped(f[sideKey(f, el.dataset.k)], el))); },
   type(el) { withSel((f) => { f.type = el.value; if (isDoor(f)) snapDoor(f, room(UI)); }); },
-  rotate() { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id)); }); },
+  rotate(el) { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id), +el.dataset.by); }); },
   delete() {
     const f = state.furniture.find((x) => x.id === UI.sel);
     if (!f || !confirm(`Delete ${f.name}?`)) return;

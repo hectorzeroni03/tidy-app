@@ -1,5 +1,6 @@
 import { state, update, replaceAll, newId } from '../store.js';
 import { esc, DAYS } from '../util.js';
+import { unit } from '../units.js';
 
 export function render() {
   return `<header class="page-head"><h1>Settings</h1></header>
@@ -30,6 +31,9 @@ export function render() {
     <label class="field">Drop basket day<select data-change="dropDay">${DAYS.map((d, i) => `<option value="${i}" ${i === state.dropDay ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
   </section>
   <section class="card">
+    <label class="field">Show sizes in<select data-change="units"><option value="in" ${unit() === 'in' ? 'selected' : ''}>Feet and inches</option><option value="cm" ${unit() === 'cm' ? 'selected' : ''}>Centimeters</option></select></label>
+  </section>
+  <section class="card">
     <h2>Nudges</h2>
     <p class="small">The best nudge is one that shows up when you're already on your phone. On iPhone you can set that up with the Shortcuts app:</p>
     <ol class="small">
@@ -58,6 +62,7 @@ export const actions = {
   rName(el) { update((s) => { s.rewards[at(el)].name = el.value.trim() || s.rewards[at(el)].name; }); },
   delReward(el) { update((s) => { s.rewards.splice(at(el), 1); }); },
   addReward() { update((s) => s.rewards.push({ id: newId('w'), days: 60, name: 'New reward' })); },
+  units(el) { update((s) => { s.units = el.value; }); },
   dropDay(el) { update((s) => { s.dropDay = +el.value; }); },
   export() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });

@@ -17,7 +17,7 @@ const TABS = [
 // UI state that is not saved
 export const ui = {
   tab: (location.hash.slice(1) in VIEWS) ? location.hash.slice(1) : 'tonight',
-  roomId: state.rooms[0]?.id, sel: null, mode: '3d', query: '', flash: null, dayDetail: null,
+  roomId: state.rooms[0]?.id, sel: null, mode: '3d', query: '', found: null, foundSpot: null, flash: null, dayDetail: null,
 };
 
 const main = document.getElementById('main');
@@ -42,7 +42,7 @@ export function render(scrollTop = false) {
   if (scrollTop) window.scrollTo(0, 0);
 }
 
-nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab, { found: null }); });
 main.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;

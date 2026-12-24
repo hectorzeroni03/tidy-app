@@ -26,7 +26,7 @@ function results(q) {
     <div class="result-item">${esc(r.item)}</div>
     <div class="result-home">${esc(r.furniture.name)}: ${esc(r.spot)}</div>
     <div class="row-between"><span class="muted small">${esc(r.room?.name || '')}</span>
-      <button class="btn small" data-act="show" data-id="${r.furniture.id}">Show on map</button></div>
+      <button class="btn small" data-act="show" data-id="${r.furniture.id}" data-spot="${esc(r.spot)}">Show on map</button></div>
   </article>`).join('');
 }
 
@@ -45,7 +45,7 @@ export const actions = {
   },
   show(el) {
     const f = state.furniture.find((x) => x.id === el.dataset.id);
-    go('space', { roomId: f.roomId, sel: f.id });
+    go('space', { roomId: f.roomId, sel: f.id, found: f.id, foundSpot: el.dataset.spot });
   },
   takeIdea(el) {
     const q = document.getElementById('q').value.trim();
