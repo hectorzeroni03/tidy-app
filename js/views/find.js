@@ -1,4 +1,5 @@
 import { state, update, allItems } from '../store.js';
+import { suggestHome, giveHome } from '../suggest.js';
 import { esc } from '../util.js';
 import { go, ui } from '../app.js';
 
@@ -9,11 +10,17 @@ function results(q) {
   if (!list.length) {
     const opts = state.furniture.map((f) => f.spots.map((sp, i) =>
       `<option value="${f.id}|${i}">${esc(f.name)}: ${esc(sp.name)}</option>`).join('')).join('');
-    return `<section class="card soft">
+    const idea = suggestHome(q);
+    const pick = `<label class="field">Home<select id="homePick">${opts}</select></label>
+      <button class="btn ${idea ? '' : 'primary'}" data-act="addHome">Save as its home</button>`;
+    if (!idea) return `<section class="card soft stack">
       <p><strong>"${esc(q.trim())}" doesn't have a home yet.</strong> For now, put it in the drop basket. Or pick a home for it:</p>
-      <label class="field">Home<select id="homePick">${opts}</select></label>
-      <button class="btn primary" data-act="addHome">Save as its home</button>
-    </section>`;
+      ${pick}</section>`;
+    return `<section class="card stack"><p class="muted small">Suggested home for "${esc(q.trim())}"</p>
+      <div><div class="result-item">${esc(idea.furniture.name)}: ${esc(idea.spot)}</div>
+      <div class="muted small">${esc(idea.room?.name || '')}</div></div>
+      <button class="btn primary" data-act="takeIdea" data-id="${idea.furniture.id}" data-spot="${esc(idea.spot)}">Yes, it lives there</button>
+      <details><summary>Pick another place</summary><div class="stack">${pick}</div></details></section>`;
   }
   return list.map((r) => `<article class="card result">
     <div class="result-item">${esc(r.item)}</div>
@@ -39,6 +46,10 @@ export const actions = {
   show(el) {
     const f = state.furniture.find((x) => x.id === el.dataset.id);
     go('space', { roomId: f.roomId, sel: f.id });
+  },
+  takeIdea(el) {
+    const q = document.getElementById('q').value.trim();
+    if (q) update((s) => giveHome(s, el.dataset.id, el.dataset.spot, q));
   },
   addHome() {
     const q = document.getElementById('q').value.trim();

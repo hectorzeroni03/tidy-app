@@ -1,6 +1,6 @@
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Mesh, BoxGeometry, PlaneGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, Group, Raycaster, Vector2, CanvasTexture, Sprite, SpriteMaterial, EdgesGeometry,
-  LineSegments, LineBasicMaterial, DoubleSide, SRGBColorSpace, OrbitControls, Box3, Vector3 } from '../vendor/three-bundle.js';
+  MeshStandardMaterial, MeshBasicMaterial, Group, Raycaster, Vector2, CanvasTexture, Sprite, SpriteMaterial,
+  DoubleSide, SRGBColorSpace, OrbitControls, Box3, Vector3 } from '../vendor/three-bundle.js';
 import { FURNITURE_TYPES } from './store.js';
 import { facing } from './facing.js';
 import { model } from './furniture-models.js';
@@ -50,7 +50,8 @@ function size() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 
-function label(text) {
+function label(name, messy) {
+  const text = messy ? `● ${name}` : name;
   const c = document.createElement('canvas'), ctx = c.getContext('2d');
   const fs = 44; ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
   const w = Math.ceil(ctx.measureText(text).width) + 36;
@@ -58,7 +59,7 @@ function label(text) {
   ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.beginPath(); ctx.roundRect(0, 0, c.width, c.height, 18); ctx.fill();
-  ctx.fillStyle = '#1E2A24'; ctx.textBaseline = 'middle'; ctx.fillText(text, 18, c.height / 2 + 2);
+  ctx.fillStyle = messy ? '#C2410C' : '#1E2A24'; ctx.textBaseline = 'middle'; ctx.fillText(text, 18, c.height / 2 + 2);
   const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
   const s = new Sprite(new SpriteMaterial({ map: tex, depthTest: false }));
   s.renderOrder = 10;
@@ -80,22 +81,20 @@ function build(room, furniture, sel, messy) {
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
     const w = f.w * CM, d = f.d * CM;
-    const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
+    const h = ['hook', 'door'].includes(f.type) ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
     const dir = facing(f, room, furniture), sideways = dir % 2 === 1;
-    const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, f.id === sel ? '#F0A030' : null);
+    const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, { tint: f.id === sel ? '#F0A030' : null, name: f.name, messy: !!messy[f.id] });
     piece.rotation.y = -dir * Math.PI / 2;
     piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
     group.add(piece);
+    // Doors on the two walls that are left open would block the view, so they are see-through.
+    if (f.type === 'door' && (dir === 1 || dir === 2)) piece.traverse((o) => { if (o.material) Object.assign(o.material, { transparent: true, opacity: 0.45 }); });
     const box = new Box3().setFromObject(piece), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3());
     // An invisible box around the piece makes thin parts, like table legs, easy to tap.
     const hit = new Mesh(new BoxGeometry(size.x, size.y, size.z), new MeshBasicMaterial({ visible: false }));
     hit.position.copy(mid); hit.userData.id = f.id;
     group.add(hit); pickables.push(hit);
-    if (messy[f.id]) {
-      const edges = new LineSegments(new EdgesGeometry(hit.geometry), new LineBasicMaterial({ color: '#C2410C' }));
-      edges.position.copy(mid); group.add(edges);
-    }
-    const tag = label((messy[f.id] ? '● ' : '') + f.name);
+    const tag = label(f.name, !!messy[f.id]);
     tag.position.set(mid.x, box.max.y + 0.12, mid.z);
     group.add(tag);
   }

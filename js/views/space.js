@@ -1,7 +1,9 @@
 import { state, update, newId, FURNITURE_TYPES } from '../store.js';
 import { esc } from '../util.js';
 import { ROOM_TEMPLATES, fromTemplate } from '../templates.js';
-import { turn } from '../facing.js';
+import { facing, turn } from '../facing.js';
+import { SIZES, sizeOf, forgetSize, resizePiece, resizeRoom, changeRoom, keepInside, settle, snapDoor, isDoor } from '../layout.js';
+import { ideasFor, giveHome } from '../suggest.js';
 import { makeLink } from '../share.js';
 import { loadSetupForm, loadSetupActions } from './load-setup.js';
 import { setUi, ui as UI, render as rerender } from '../app.js';
@@ -10,37 +12,55 @@ let three = null; // lazily loaded 3D module
 
 function room(ui) { return state.rooms.find((r) => r.id === ui.roomId) || state.rooms[0]; }
 
+const NO_BACK = ['table', 'basket', 'bin', 'other']; // look the same from every side
+
 function plan2d(r, ui) {
   const items = state.furniture.filter((f) => f.roomId === r.id);
-  return `<div class="plan-wrap"><div class="plan" id="plan" style="aspect-ratio:${r.w} / ${r.d}" data-w="${r.w}" data-d="${r.d}">
+  // Every room is drawn at the same scale, so a bed looks the same size wherever it is.
+  const widest = Math.max(400, ...state.rooms.map((x) => x.w));
+  return `<div class="plan-wrap"><div class="plan" id="plan" style="width:${r.w / widest * 100}%;aspect-ratio:${r.w} / ${r.d}" data-w="${r.w}" data-d="${r.d}">
     ${items.map((f) => {
       const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
-      return `<button class="piece ${f.id === ui.sel ? 'sel' : ''}" data-piece="${f.id}"
+      return `<button class="piece ${NO_BACK.includes(f.type) ? '' : 'back' + facing(f, r, items)} ${f.w < 60 ? 'tight' : ''} ${f.id === ui.sel ? 'sel' : ''} ${Math.min(f.w, f.d) < 20 ? 'thin' : ''}" data-piece="${f.id}"
         style="left:${f.x / r.w * 100}%;top:${f.y / r.d * 100}%;width:${f.w / r.w * 100}%;height:${f.d / r.d * 100}%;background:${t.color}"
-        aria-label="${esc(f.name)}"><span>${esc(f.name)}</span>${state.messy[f.id] ? '<i class="messy-dot"></i>' : ''}
-        ${f.id === ui.sel ? '<i class="handle" data-handle="1"></i>' : ''}</button>`;
+        aria-label="${esc(f.name)}"><span>${esc(f.name)}</span>${state.messy[f.id] ? '<i class="messy-dot"></i>' : ''}</button>`;
     }).join('')}
   </div></div>
-  <p class="muted small">Drag furniture to move it. Drag the corner handle to resize. Tap empty floor to deselect.</p>`;
+  <p class="muted small">Drag furniture to move it. Tap a piece to turn or resize it. The dark edge is its back.</p>`;
+}
+
+const sizeButtons = (act, now, label) => `<div class="seg three" role="group" aria-label="${label}">${SIZES.map(([id, name]) =>
+  `<button class="${id === now ? 'on' : ''}" data-act="${act}" data-size="${id}" aria-pressed="${id === now}">${name}</button>`).join('')}</div>`;
+
+function doorDetail(f) {
+  return `<section class="card stack"><h2>${esc(f.name)}</h2>
+    <p class="muted small">Drag it along any wall in the 2D plan. It snaps to the nearest wall.</p>
+    <button class="btn small danger" data-act="delete">Delete door</button></section>`;
 }
 
 function detail(f) {
   if (!f) return `<section class="card soft">Tap a piece of furniture to see what lives there.</section>`;
+  if (isDoor(f)) return doorDetail(f);
+  const ideas = ideasFor(f);
   return `<section class="card">
     <div class="row-between">
       <input class="title-input" value="${esc(f.name)}" data-change="rename" aria-label="Furniture name">
       <button class="btn small ${state.messy[f.id] ? 'warn-on' : 'warn'}" data-act="messy" aria-pressed="${!!state.messy[f.id]}">${state.messy[f.id] ? 'Messy now' : 'Mark messy'}</button>
     </div>
-    <div class="stack">
+    <div class="row tools"><button class="btn small" data-act="rotate">Turn</button>${sizeButtons('pieceSize', sizeOf(f), 'Furniture size')}</div>
+    <div class="stack" id="spots">
     ${f.spots.map((sp, i) => `<div class="spot">
-        <div class="row-between"><input class="spot-name" value="${esc(sp.name)}" data-change="spotName" data-i="${i}" aria-label="Spot name">
+        <div class="row-between">${f.spots.length > 1 ? `<button class="grip" data-grip="${i}" aria-label="Move ${esc(sp.name)}. Drag, or use the up and down arrow keys.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg></button>` : ''}<input class="spot-name" value="${esc(sp.name)}" data-change="spotName" data-i="${i}" aria-label="Spot name">
           <button class="link danger" data-act="delSpot" data-i="${i}" aria-label="Remove spot ${esc(sp.name)}">Remove</button></div>
         <div class="chips">${sp.items.map((it, j) => `<span class="chip item">${esc(it)}<button data-act="delItem" data-i="${i}" data-j="${j}" aria-label="Remove ${esc(it)}">×</button></span>`).join('')}</div>
         <form class="inline" data-i="${i}"><input placeholder="Add an item that lives here" aria-label="New item for ${esc(sp.name)}"><button class="btn small">Add</button></form>
       </div>`).join('')}
     </div>
+    ${ideas.length ? `<h3>Often kept here</h3><div class="chips">${ideas.map((x) =>
+      `<button class="chip add" data-act="takeIdea" data-spot="${esc(x.spot)}" data-item="${esc(x.item)}">+ ${esc(x.item)}</button>`).join('')}</div>` : ''}
     <form class="inline" data-newspot="1"><input placeholder="New spot, like 'Top drawer'" aria-label="New spot"><button class="btn small">Add spot</button></form>
-    <details><summary>Size and type</summary>
+    <details><summary>Type and exact size</summary>
       <div class="grid3">
         <label class="field">Width (cm)<input type="number" min="10" value="${f.w}" data-change="dim" data-k="w"></label>
         <label class="field">Depth (cm)<input type="number" min="5" value="${f.d}" data-change="dim" data-k="d"></label>
@@ -48,8 +68,7 @@ function detail(f) {
       </div>
       <label class="field">Type<select data-change="type">${Object.entries(FURNITURE_TYPES).map(([k, t]) =>
         `<option value="${k}" ${k === f.type ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
-      <div class="row"><button class="btn small" data-act="rotate">Turn 90°</button>
-      <button class="btn small danger" data-act="delete">Delete furniture</button></div>
+      <button class="btn small danger" data-act="delete">Delete furniture</button>
     </details>
   </section>`;
 }
@@ -87,15 +106,18 @@ export function render(ui) {
   ${detail(sel)}
   <section class="card">
     <h2>Add furniture</h2>
-    <div class="row"><select id="newType" aria-label="Furniture type">${Object.entries(FURNITURE_TYPES).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('')}</select>
+    <div class="row add-row"><select id="newType" aria-label="Furniture type">${Object.entries(FURNITURE_TYPES).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('')}</select>
     <button class="btn primary" data-act="addPiece">Add to ${esc(r.name)}</button></div>
   </section>
   <details class="card"><summary>Room settings</summary>
     <label class="field">Room name<input value="${esc(r.name)}" data-change="roomName"></label>
-    <div class="grid3">
+    <h3>Room size</h3>
+    ${sizeButtons('roomSize', sizeOf(r), 'Room size')}
+    <p class="muted small">A rough match is fine. Furniture moves to fit.</p>
+    <details><summary>Exact size (optional)</summary><div class="grid3">
       <label class="field">Width (cm)<input type="number" min="100" value="${r.w}" data-change="roomDim" data-k="w"></label>
       <label class="field">Depth (cm)<input type="number" min="100" value="${r.d}" data-change="roomDim" data-k="d"></label>
-    </div>
+    </div></details>
     ${state.rooms.length > 1 ? `<button class="btn small danger" data-act="delRoom">Delete this room</button>` : ''}
   </details>
   ${shareCard()}`;
@@ -108,6 +130,7 @@ export async function mount(root, ui) {
     if (!val) return;
     withSel((f) => { if (form.dataset.newspot) f.spots.push({ name: val, items: [] }); else f.spots[+form.dataset.i].items.push(val); });
   }));
+  mountSpots(root);
   if (ui.mode === '2d') return mountPlan(root, ui);
   const host = root.querySelector('#scene');
   try {
@@ -122,6 +145,50 @@ export async function mount(root, ui) {
 }
 export function unmount() { three && three.hide(); }
 
+function moveSpot(from, to) {
+  withSel((f) => { if (to >= 0 && to < f.spots.length) f.spots.splice(to, 0, ...f.spots.splice(from, 1)); });
+}
+
+// Drag a spot by its grip to change the order.
+function mountSpots(root) {
+  const list = root.querySelector('#spots');
+  if (!list) return;
+  const rows = [...list.children];
+  list.querySelectorAll('.grip').forEach((grip) => {
+    const from = +grip.dataset.grip, row = rows[from];
+    let startY = null, to = from, boxes;
+    grip.addEventListener('pointerdown', (e) => {
+      grip.setPointerCapture(e.pointerId);
+      startY = e.clientY; to = from; boxes = rows.map((x) => x.getBoundingClientRect());
+      row.classList.add('dragging');
+      e.preventDefault();
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (startY === null) return;
+      const dy = e.clientY - startY, mid = boxes[from].top + boxes[from].height / 2 + dy;
+      to = boxes.filter((b, i) => i !== from && mid > b.top + b.height / 2).length;
+      const step = boxes[from].height + 8;
+      rows.forEach((x, i) => { x.style.transform = `translateY(${i === from ? dy : i > from && i <= to ? -step : i < from && i >= to ? step : 0}px)`; });
+    });
+    const end = (e) => {
+      if (startY === null) return;
+      startY = null;
+      row.classList.remove('dragging');
+      rows.forEach((x) => { x.style.transform = ''; });
+      if (e.type === 'pointerup' && to !== from) moveSpot(from, to);
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+    grip.addEventListener('keydown', (e) => {
+      const next = from + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0);
+      if (next === from || next < 0 || next >= rows.length) return;
+      e.preventDefault();
+      moveSpot(from, next);
+      document.querySelector(`[data-grip="${next}"]`)?.focus();
+    });
+  });
+}
+
 function mountPlan(root, ui) {
   const plan = root.querySelector('#plan');
   if (!plan) return;
@@ -132,8 +199,7 @@ function mountPlan(root, ui) {
     if (!el) { if (e.target === plan) setUi({ sel: null }); return; }
     const f = state.furniture.find((x) => x.id === el.dataset.piece);
     const rect = plan.getBoundingClientRect();
-    drag = { el, f, sx: e.clientX, sy: e.clientY, k: r.w / rect.width, x: f.x, y: f.y, w: f.w, d: f.d,
-      resize: !!e.target.dataset.handle, moved: false };
+    drag = { el, f, sx: e.clientX, sy: e.clientY, k: r.w / rect.width, x: f.x, y: f.y, w: f.w, d: f.d, moved: false };
     el.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
@@ -142,15 +208,9 @@ function mountPlan(root, ui) {
     const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k;
     if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
     const st = drag.el.style;
-    if (drag.resize) {
-      drag.nw = Math.max(10, Math.min(r.w - drag.x, Math.round(drag.w + dx)));
-      drag.nd = Math.max(5, Math.min(r.d - drag.y, Math.round(drag.d + dy)));
-      st.width = drag.nw / r.w * 100 + '%'; st.height = drag.nd / r.d * 100 + '%';
-    } else {
-      drag.nx = Math.max(0, Math.min(r.w - drag.w, Math.round(drag.x + dx)));
-      drag.ny = Math.max(0, Math.min(r.d - drag.d, Math.round(drag.y + dy)));
-      st.left = drag.nx / r.w * 100 + '%'; st.top = drag.ny / r.d * 100 + '%';
-    }
+    drag.nx = Math.max(0, Math.min(r.w - drag.w, Math.round(drag.x + dx)));
+    drag.ny = Math.max(0, Math.min(r.d - drag.d, Math.round(drag.y + dy)));
+    st.left = drag.nx / r.w * 100 + '%'; st.top = drag.ny / r.d * 100 + '%';
   });
   const end = () => {
     if (!drag) return;
@@ -158,9 +218,10 @@ function mountPlan(root, ui) {
     if (!d.moved) { setUi({ sel: d.f.id }); return; }
     update((s) => {
       const f = s.furniture.find((x) => x.id === d.f.id);
-      if (d.resize) { f.w = d.nw ?? f.w; f.d = d.nd ?? f.d; } else { f.x = d.nx ?? f.x; f.y = d.ny ?? f.y; }
+      f.x = d.nx ?? f.x; f.y = d.ny ?? f.y;
+      if (isDoor(f)) snapDoor(f, r);
     });
-    UI.sel = d.f.id;
+    setUi({ sel: d.f.id });
   };
   plan.addEventListener('pointerup', end);
   plan.addEventListener('pointercancel', end);
@@ -168,6 +229,10 @@ function mountPlan(root, ui) {
 
 function withSel(fn) {
   update((s) => { const f = s.furniture.find((x) => x.id === UI.sel); if (f) fn(f, s); });
+}
+
+function withRoom(fn) {
+  update((s) => { const r = room(UI); fn(r, s.furniture.filter((f) => f.roomId === r.id)); });
 }
 
 export const actions = {
@@ -194,7 +259,7 @@ export const actions = {
     setUi({ roomId: r.id, sel: null, addingRoom: false });
   },
   addEmpty() {
-    const name = prompt('Room name', 'Closet');
+    const name = prompt('Room name', 'Office');
     if (!name) return;
     const id = newId('room');
     update((s) => s.rooms.push({ id, name, w: 300, d: 300 }));
@@ -207,10 +272,19 @@ export const actions = {
     setUi({ roomId: state.rooms[0]?.id, sel: null });
   },
   roomName(el) { const r = room(UI); update(() => { r.name = el.value.trim() || r.name; }); },
-  roomDim(el) { const r = room(UI); const v = Math.max(100, +el.value || 0); update(() => { r[el.dataset.k] = v; }); },
+  roomDim(el) {
+    const v = Math.max(100, +el.value || 0);
+    withRoom((r, pieces) => { forgetSize(r); changeRoom(r, pieces, () => { r[el.dataset.k] = v; }); });
+  },
+  roomSize(el) { withRoom((r, pieces) => resizeRoom(r, pieces, el.dataset.size)); },
+  pieceSize(el) { withSel((f) => resizePiece(f, el.dataset.size, room(UI))); },
+  takeIdea(el) { update((s) => giveHome(s, UI.sel, el.dataset.spot, el.dataset.item)); },
   addPiece() {
     const type = document.getElementById('newType').value, t = FURNITURE_TYPES[type], r = room(UI), id = newId('f');
-    update((s) => s.furniture.push({ id, roomId: r.id, type, name: t.label, x: Math.max(0, (r.w - t.w) / 2), y: Math.max(0, (r.d - t.d) / 2), w: t.w, d: t.d, h: t.h, spots: [] }));
+    const f = { id, roomId: r.id, type, name: t.label, x: (r.w - t.w) / 2, y: (r.d - t.d) / 2, w: t.w, d: t.d, h: t.h, spots: [] };
+    keepInside(f, r);
+    if (isDoor(f)) { f.y = r.d; snapDoor(f, r); } // new doors start on the bottom wall
+    update((s) => { settle(f, s.furniture.filter((x) => x.roomId === r.id), r); s.furniture.push(f); });
     setUi({ sel: id, mode: '2d' });
   },
   rename(el) { withSel((f) => { f.name = el.value.trim() || f.name; }); },
@@ -218,8 +292,8 @@ export const actions = {
   spotName(el) { withSel((f) => { f.spots[+el.dataset.i].name = el.value.trim() || f.spots[+el.dataset.i].name; }); },
   delSpot(el) { withSel((f) => { f.spots.splice(+el.dataset.i, 1); }); },
   delItem(el) { withSel((f) => { f.spots[+el.dataset.i].items.splice(+el.dataset.j, 1); }); },
-  dim(el) { withSel((f) => { f[el.dataset.k] = Math.max(5, +el.value || f[el.dataset.k]); }); },
-  type(el) { withSel((f) => { f.type = el.value; }); },
+  dim(el) { withSel((f) => { f[el.dataset.k] = Math.max(5, +el.value || f[el.dataset.k]); forgetSize(f); keepInside(f, room(UI)); }); },
+  type(el) { withSel((f) => { f.type = el.value; if (isDoor(f)) snapDoor(f, room(UI)); }); },
   rotate() { withSel((f, s) => { const r = room(UI); turn(f, r, s.furniture.filter((x) => x.roomId === r.id)); }); },
   delete() {
     const f = state.furniture.find((x) => x.id === UI.sel);

@@ -1,12 +1,12 @@
 // Simple 3D furniture, built from rounded boxes and cylinders. Sizes are in metres.
 // Each model stands on the floor around the middle of its footprint, with its back at -z and its front at +z.
 import { Group, Mesh, MeshStandardMaterial, Color, CylinderGeometry, RoundedBoxGeometry } from '../vendor/three-bundle.js';
+import { clutter } from './clutter.js';
 
 const WHITE = '#F7F8F6', DARK = '#39423E', METAL = '#AEB7B5', CLOTH = '#EDE6D8', GLASS = '#CFE0E4', TOP = '#F0ECE4';
 const shade = (c, k) => '#' + new Color(c).lerp(new Color(k < 0 ? '#000000' : '#ffffff'), Math.abs(k)).getHexString();
 
-function kit(tint) {
-  const g = new Group();
+function kit(tint, g = new Group()) {
   const mat = (color, opt = {}) => {
     const c = new Color(color);
     if (tint) c.lerp(new Color(tint), 0.6);
@@ -97,7 +97,8 @@ const MODELS = {
     k.box(shade(c, -0.12), w + 0.02, 0.03, d, 0, h - 0.03, 0);
     fronts(k, c, w - 0.04, 0.1, h - 0.15, d - 0.02, w > 0.7 ? 2 : 1, h > 0.7 ? 4 : 3);
   },
-  shelf(k, c, w, h, d) {
+  shelf(k, c, w, h, d, name) {
+    const folded = /closet|linen|wardrobe|clothes/i.test(name);
     const t = 0.025, n = Math.max(2, Math.round(h / 0.36));
     for (const x of [-1, 1]) k.box(c, t, h, d, x * (w / 2 - t / 2), 0, 0, 0.005);
     k.box(shade(c, -0.2), w - t, h, 0.012, 0, 0, -d / 2 + 0.006, 0.004);
@@ -107,6 +108,13 @@ const MODELS = {
       k.box(c, w - t, t, d, 0, y, 0, 0.005);
       if (i === n) break;
       const room = h / n - 0.06, side = i % 2 ? 1 : -1; // books, starting from alternating sides
+      if (folded) { // stacks of folded clothes
+        const sw = Math.min(0.3, w * 0.4);
+        for (const s of [-1, 1]) for (let j = 0; j < 2 + ((i + (s > 0 ? 1 : 0)) % 3); j++) {
+          k.box(colors[(i * 2 + j + (s > 0 ? 3 : 0)) % 6], sw, 0.05, d * 0.8, s * w * 0.23, y + t + j * 0.052, 0, 0.02);
+        }
+        continue;
+      }
       let used = 0.05;
       for (let b = 0; used < w * (i % 3 === 1 ? 0.45 : 0.72); b++) {
         const bw = 0.03 + ((b * 7 + i * 3) % 4) * 0.007;
@@ -236,6 +244,41 @@ const MODELS = {
     k.box('#B99572', w * 0.8, 0.62, 0.025, 0, h + 0.28, -d / 2 + 0.013);              // mirror
     k.box('#D8E8EC', w * 0.8 - 0.05, 0.57, 0.01, 0, h + 0.305, -d / 2 + 0.028, 0.004, { roughness: 0.15 });
   },
+  rod(k, c, w, h, d) {
+    for (const x of [-1, 1]) {
+      k.box(DARK, 0.03, h, 0.03, x * (w / 2 - 0.02), 0, 0, 0.01);
+      k.box(DARK, 0.03, 0.03, d, x * (w / 2 - 0.02), 0, 0, 0.01);
+    }
+    k.box(DARK, w, 0.03, 0.03, 0, h - 0.03, 0, 0.01);
+    k.box(DARK, w, 0.02, 0.02, 0, 0.12, 0, 0.008);
+    const colors = ['#5F82B5', '#EDE6D8', '#3F4E68', '#7FA98E', '#C9665B', '#E3B563', '#8E9C94'];
+    const n = Math.max(3, Math.round(w / 0.13));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + 0.09 + (w - 0.18) * i / (n - 1), len = h * (0.42 + ((i * 5) % 4) * 0.06);
+      k.box(METAL, 0.01, 0.06, 0.012, x, h - 0.08, 0, 0.004);
+      k.box(colors[i % colors.length], 0.045, len, Math.min(0.4, d * 0.85), x, h - 0.08 - len, 0, 0.02);
+    }
+  },
+  shoes(k, c, w, h, d) {
+    const colors = ['#F4F1EA', '#3F4E68', '#C9665B', '#6E563F', '#7FA98E'];
+    for (const x of [-1, 1]) k.box(shade(c, -0.15), 0.025, h, d, x * (w / 2 - 0.0125), 0, 0, 0.005);
+    [0.1, 0.5, 0.96].forEach((y, row) => {
+      k.box(c, w - 0.05, 0.02, d, 0, h * y, 0, 0.005);
+      if (row === 2) return;
+      const pairs = Math.max(1, Math.floor(w / 0.24));
+      for (let i = 0; i < pairs; i++) for (const s of [-1, 1]) {
+        const x = -w / 2 + w * (i + 0.5) / pairs + s * 0.05, col = colors[(i + row * 2) % 5];
+        k.box(col, 0.08, 0.05, d * 0.8, x, h * y + 0.02, 0, 0.02);
+        k.box(col, 0.075, 0.1, d * 0.38, x, h * y + 0.02, -d * 0.2, 0.025);
+      }
+    });
+  },
+  door(k, c, w, h, d) { // cut off at wall height, like the walls
+    for (const x of [-1, 1]) k.box(WHITE, 0.06, h, d, x * (w / 2 - 0.03), 0, 0, 0.006);
+    k.box(c, w - 0.12, h - 0.01, d * 0.5, 0, 0.01, 0, 0.006);
+    for (const x of [-1, 1]) k.box(shade(c, -0.12), (w - 0.12) * 0.34, h * 0.72, d * 0.56, x * (w - 0.12) * 0.22, h * 0.12, 0, 0.006);
+    for (const z of [-1, 1]) k.cyl(METAL, 0.028, 0.028, 0.05, w / 2 - 0.13, h * 0.88, z * d * 0.45).rotation.x = Math.PI / 2;
+  },
   other(k, c, w, h, d) {
     k.box('#C9A878', w, h, d, 0, 0, 0, 0.008);                                       // cardboard box
     k.box('#E3CDA6', w * 0.14, 0.004, d, 0, h, 0);
@@ -243,8 +286,9 @@ const MODELS = {
   },
 };
 
-export function model(type, color, w, h, d, tint) {
+export function model(type, color, w, h, d, { tint = null, name = '', messy = false } = {}) {
   const k = kit(tint);
-  (MODELS[type] || MODELS.other)(k, color, w, h, d);
+  (MODELS[type] || MODELS.other)(k, color, w, h, d, name);
+  if (messy) clutter(kit(null, k.g), type, w, h, d, name);
   return k.g;
 }
