@@ -29,6 +29,9 @@ export const FURNITURE_TYPES = {
   toilet: { label: 'Toilet', color: '#DCE3E4', w: 40, d: 65, h: 45 },
   tub: { label: 'Shower or tub', color: '#A9C3CC', w: 170, d: 75, h: 55 },
   vanity: { label: 'Bathroom sink', color: '#C9B79B', w: 80, d: 50, h: 85 },
+  rod: { label: 'Clothes rail', color: '#8F9A94', w: 130, d: 50, h: 165 },
+  shoes: { label: 'Shoe rack', color: '#B99572', w: 75, d: 32, h: 50 },
+  door: { label: 'Door', color: '#C9A67E', w: 80, d: 10, h: 200 },
   other: { label: 'Other', color: '#B7C4BC', w: 60, d: 60, h: 60 },
 };
 
@@ -60,6 +63,7 @@ function defaults() {
     ] }),
     f('hamper', 'bedroom', 'basket', 'Hamper', 250, 260, { spots: [{ name: 'Hamper', items: ['Dirty clothes'] }] }),
     f('hook', 'bedroom', 'hook', 'Door hook', 190, 0, { spots: [{ name: 'Hook', items: ['Wear-again clothes', 'Backpack', 'Laptop bag'] }] }),
+    f('bdoor', 'bedroom', 'door', 'Door', 100, 330),
     f('couch', 'living', 'couch', 'Couch', 20, 190, { spots: [{ name: 'Arm', items: ['Blanket'] }] }),
     f('ctable', 'living', 'table', 'Coffee table', 60, 100),
     f('tv', 'living', 'tv', 'TV stand', 20, 10, { spots: [{ name: 'Left basket', items: ['Game controllers', 'Remotes'] }] }),
@@ -67,6 +71,7 @@ function defaults() {
       { name: 'Mail tray', items: ['Mail'] }, { name: 'Bowl', items: ['Keys', 'Wallet'] },
     ] }),
     f('drop', 'living', 'basket', 'Drop basket', 300, 200, { spots: [{ name: 'Drop basket', items: ['Things without a home yet'] }] }),
+    f('ldoor', 'living', 'door', 'Door', 180, 330),
   ];
   return {
     v: 1,

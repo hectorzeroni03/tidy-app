@@ -32,6 +32,7 @@ export function facing(f, room, furniture) {
 
 // Quarter turn clockwise, around the middle, staying inside the room.
 export function turn(f, room, furniture) {
+  if (f.base) f.base.reverse();
   const dir = (facing(f, room, furniture) + 1) % 4;
   const [cx, cy] = mid(f);
   [f.w, f.d] = [f.d, f.w];

@@ -177,6 +177,19 @@ const CLUTTER = {
     tilt(k.box(BLUE, w * 0.34, 0.05, d * 0.3, w * 0.28, h, d * 0.25, 0.022), 0.3);
     k.box(BLUE, w * 0.24, 0.22, 0.03, w * 0.28, h - 0.2, d / 2 + 0.02, 0.014);
   },
+  rod(k, w, h, d) {
+    clothes(k, -w * 0.18, 0.02, d * 0.1, Math.min(0.42, w * 0.4));
+    garment(k, YELLOW, w * 0.25, 0.005, d / 2 + 0.05, 0.34, 0.5);
+    tilt(k.box(RED, 0.3, 0.4, 0.05, w * 0.2, h - 0.38, d * 0.2, 0.024), 0.2, 0, 0.2);
+  },
+  shoes(k, w, h, d) {
+    [[RED, -0.3, 0.12, 0.5], [RED, -0.1, 0.2, -0.7], [NAVY, 0.2, 0.1, 1.2], [CREAM, 0.38, 0.22, 0.2]].forEach(([c, x, z, turn]) => {
+      tilt(k.box(c, 0.08, 0.05, 0.24, x * w, 0, d / 2 + z, 0.02), turn);
+    });
+    garment(k, GREEN, 0, h, 0, 0.28, 0.4);
+    k.box('#C9A878', 0.2, 0.11, 0.28, w * 0.25, h, 0, 0.006);
+  },
+  door() {},
   other(k, w, h, d) {
     clothes(k, 0, h, 0, Math.min(w, d) * 0.7);
     papers(k, 0, 0.002, d / 2 + 0.16, 3);

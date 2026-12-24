@@ -11,6 +11,7 @@ export const ROOM_TEMPLATES = {
     { type: 'shelf', name: 'Bookshelf', x: 290, y: 0, spots: [spot('Shelves', 'Books', 'Games')] },
     { type: 'table', name: 'Entry table', x: 300, y: 295, w: 90, d: 40, h: 80, spots: [spot('Mail tray', 'Mail'), spot('Bowl', 'Keys', 'Wallet')] },
     { type: 'basket', name: 'Drop basket', x: 340, y: 210, spots: [spot('Drop basket', 'Things without a home yet')] },
+    { type: 'door', name: 'Door', x: 200, y: 330, spots: [] },
   ] },
   bedroom: { label: 'Bedroom', w: 380, d: 340, furniture: [
     { type: 'bed', name: 'Bed', x: 55, y: 0, spots: [spot('Under the bed', 'Spare sheets')] },
@@ -20,6 +21,7 @@ export const ROOM_TEMPLATES = {
     { type: 'dresser', name: 'Dresser', x: 0, y: 180, w: 50, d: 100, spots: [spot('Top drawers', 'Socks', 'Underwear'), spot('Bottom drawers', 'Clean clothes')] },
     { type: 'basket', name: 'Hamper', x: 130, y: 290, spots: [spot('Hamper', 'Dirty clothes')] },
     { type: 'hook', name: 'Door hook', x: 0, y: 290, w: 10, d: 40, spots: [spot('Hook', 'Wear-again clothes', 'Bag')] },
+    { type: 'door', name: 'Door', x: 250, y: 330, spots: [] },
   ] },
   kitchen: { label: 'Kitchen', w: 320, d: 280, furniture: [
     { type: 'fridge', name: 'Fridge', x: 0, y: 0, spots: [spot('Shelves', 'Leftovers'), spot('Door', 'Drinks', 'Sauces')] },
@@ -30,6 +32,7 @@ export const ROOM_TEMPLATES = {
     { type: 'table', name: 'Kitchen table', x: 130, y: 140, h: 75, spots: [spot('Keep clear')] },
     { type: 'bin', name: 'Trash', x: 280, y: 90, spots: [spot('Bin', 'Trash')] },
     { type: 'bin', name: 'Recycling', x: 280, y: 130, spots: [spot('Bin', 'Recycling')] },
+    { type: 'door', name: 'Door', x: 200, y: 270, spots: [] },
   ] },
   bathroom: { label: 'Bathroom', w: 240, d: 220, furniture: [
     { type: 'tub', name: 'Shower', x: 0, y: 0, spots: [spot('Caddy', 'Shampoo', 'Body wash')] },
@@ -38,6 +41,14 @@ export const ROOM_TEMPLATES = {
     { type: 'basket', name: 'Hamper', x: 95, y: 170, spots: [spot('Hamper', 'Dirty clothes', 'Used towels')] },
     { type: 'hook', name: 'Towel hook', x: 0, y: 85, w: 10, d: 40, spots: [spot('Hook', 'Towel')] },
     { type: 'bin', name: 'Bin', x: 200, y: 80, w: 25, d: 25, h: 30, spots: [spot('Bin', 'Trash')] },
+    { type: 'door', name: 'Door', x: 230, y: 130, w: 10, d: 80, spots: [] },
+  ] },
+  closet: { label: 'Closet', w: 260, d: 190, furniture: [
+    { type: 'rod', name: 'Clothes rail', x: 40, y: 0, spots: [spot('Rail', 'Jackets', 'Shirts', 'Pants')] },
+    { type: 'shelf', name: 'Closet shelf', x: 175, y: 0, w: 80, d: 35, spots: [spot('Top shelf', 'Suitcase', 'Spare blankets'), spot('Shelves', 'Sweaters', 'Jeans'), spot('Bottom shelf', 'Gym bag')] },
+    { type: 'shoes', name: 'Shoe rack', x: 0, y: 65, w: 32, d: 75, spots: [spot('Racks', 'Sneakers', 'Boots')] },
+    { type: 'basket', name: 'Hamper', x: 205, y: 90, spots: [spot('Hamper', 'Dirty clothes')] },
+    { type: 'door', name: 'Door', x: 90, y: 180, spots: [] },
   ] },
 };
 

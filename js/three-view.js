@@ -81,12 +81,14 @@ function build(room, furniture, sel, messy) {
   for (const f of furniture) {
     const t = FURNITURE_TYPES[f.type] || FURNITURE_TYPES.other;
     const w = f.w * CM, d = f.d * CM;
-    const h = f.type === 'hook' ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
+    const h = ['hook', 'door'].includes(f.type) ? Math.min(f.h * CM, 1.05) : f.h * CM; // the walls are drawn 1.1 m high
     const dir = facing(f, room, furniture), sideways = dir % 2 === 1;
-    const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, f.id === sel ? '#F0A030' : null, messy[f.id] ? f.name : null);
+    const piece = model(f.type, t.color, sideways ? d : w, h, sideways ? w : d, { tint: f.id === sel ? '#F0A030' : null, name: f.name, messy: !!messy[f.id] });
     piece.rotation.y = -dir * Math.PI / 2;
     piece.position.set(f.x * CM + w / 2, 0, f.y * CM + d / 2);
     group.add(piece);
+    // Doors on the two walls that are left open would block the view, so they are see-through.
+    if (f.type === 'door' && (dir === 1 || dir === 2)) piece.traverse((o) => { if (o.material) Object.assign(o.material, { transparent: true, opacity: 0.45 }); });
     const box = new Box3().setFromObject(piece), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3());
     // An invisible box around the piece makes thin parts, like table legs, easy to tap.
     const hit = new Mesh(new BoxGeometry(size.x, size.y, size.z), new MeshBasicMaterial({ visible: false }));
